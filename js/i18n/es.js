@@ -480,3 +480,15 @@ Object.assign(window.I18N.es, {
   "js.bookingError": "Lo sentimos, no se pudo enviar tu solicitud. Inténtalo de nuevo en unos minutos.",
   "js.success": "¡Rakhmat, {name}! Hemos recibido tu solicitud. Nuestro equipo te contactará en menos de 24 horas con un itinerario personalizado."
 });
+
+Object.assign(window.I18N.es, {
+  "form.s1": "Tus datos de contacto",
+  "form.s2": "Tu viaje",
+  "form.s3": "Preferencias",
+  "form.note": "No pagas nada ahora. Te respondemos en 24 horas.",
+  "trust.title": "Por qué con nosotros",
+  "trust.1": "Itinerario personal gratuito de expertos locales",
+  "trust.2": "Respuesta en 24 horas por email, WhatsApp o Telegram",
+  "trust.3": "Sin pago ni compromiso hasta que confirmes",
+  "cta.float": "Planear mi viaje"
+});

@@ -586,7 +586,10 @@ tr:last-child td { border-bottom: 0; }
 .footer { background: #0b1626; color: #a9b8c8; padding: 72px 0 28px; font-size: .93rem; }
 .footer__grid { display: grid; gap: 36px; grid-template-columns: 2fr 1fr 1fr 1fr; }
 @media (max-width: 860px) { .footer__grid { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 480px) { .footer__grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) {
+  .footer__grid { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
+  .footer__grid > :first-child { grid-column: 1 / -1; }
+}
 .footer h4 { color: #fff; margin: 0 0 14px; }
 .footer ul { list-style: none; padding: 0; margin: 0; }
 .footer li { margin-bottom: 9px; }
@@ -618,3 +621,92 @@ tr:last-child td { border-bottom: 0; }
 /* Booking form: spam trap hidden from people, error state */
 .hp-field { position: absolute; left: -9999px; height: 0; overflow: hidden; }
 .success--error { background: #fdecec; color: #8f1a20; border-color: #f3c4c6; }
+
+/* ==========================================================================
+   UX pass: quick links, mobile booking bar, touch-friendly cards and filters,
+   sectioned booking form
+   ========================================================================== */
+
+/* Hero quick links into the filtered Destinations page */
+.hero__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.hero__chips a {
+  color: #fff; text-decoration: none; font-size: .92rem; font-weight: 500; padding: 7px 14px; border-radius: 999px;
+  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); backdrop-filter: blur(6px);
+  transition: background .2s, border-color .2s;
+}
+.hero__chips a:hover { background: rgba(255,255,255,.25); border-color: var(--sun); }
+.hero__dots button { position: relative; }
+.hero__dots button::after { content: ""; position: absolute; inset: -10px -4px; } /* bigger tap target */
+
+/* Phones have no hover: always show "View details" on cards */
+@media (hover: none) {
+  .dest-card__more { opacity: 1; transform: none; }
+}
+
+/* Filters scroll sideways on phones instead of wrapping onto several rows */
+@media (max-width: 760px) {
+  .toolbar { padding: 10px; gap: 10px; }
+  .search { flex-basis: 100%; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px; width: calc(100% + 20px); }
+  .filters::-webkit-scrollbar { display: none; }
+  .filter-btn { flex: none; background: var(--bg); }
+}
+
+/* Floating "Plan my trip" bar on phones */
+.float-cta { display: none; }
+@media (max-width: 760px) {
+  .float-cta {
+    display: flex; justify-content: center; align-items: center; gap: 8px;
+    position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 45;
+    padding: 15px 20px; border-radius: 999px; text-decoration: none; font-weight: 700;
+    background: linear-gradient(135deg, var(--sun-light), var(--sun)); color: var(--ink);
+    box-shadow: 0 10px 30px rgba(15, 27, 45, .3);
+    transform: translateY(140%); transition: transform .3s ease;
+  }
+  .float-cta.show { transform: none; }
+  body.has-float-cta .to-top { bottom: 84px; }
+  body.has-float-cta .footer { padding-bottom: 100px; }
+}
+
+/* Booking form: wider, in numbered sections */
+.contact-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 32px; align-items: start; }
+.contact-layout .contact-cards { position: sticky; top: calc(var(--header-h) + 16px); }
+@media (max-width: 900px) {
+  .contact-layout { grid-template-columns: 1fr; }
+  .contact-layout .contact-cards { position: static; }
+}
+.form-title { font-size: 1.7rem; margin-bottom: 6px; }
+.form-section { border: 0; margin: 0; padding: 22px 0 6px; border-top: 1px solid var(--line); }
+.form-section:first-of-type { border-top: 0; padding-top: 8px; }
+.form-section legend { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; padding: 0; margin-bottom: 14px; }
+.form-step {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--ink); color: #fff; font-size: .85rem;
+}
+.form-submit { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.btn--lg { padding: 16px 32px; font-size: 1.05rem; }
+.form-note { margin: 0; color: var(--muted); font-size: .9rem; }
+@media (max-width: 640px) { .form-submit .btn { width: 100%; justify-content: center; } }
+
+/* − / + buttons around number fields */
+.stepper { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); }
+.stepper input { border: 0 !important; border-radius: 0 !important; text-align: center; font-weight: 600; -moz-appearance: textfield; appearance: textfield; min-width: 0; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper button {
+  flex: none; width: 52px; border: 0; background: transparent; font: inherit; font-size: 1.3rem; font-weight: 600;
+  color: var(--sky-dark); cursor: pointer; transition: background .2s;
+}
+.stepper button:hover { background: #e6eef6; }
+.stepper button:disabled { color: var(--line); cursor: default; background: transparent; }
+.field.invalid .stepper { border-color: var(--red); }
+
+/* Reassurance panel beside the form */
+.trust-card { background: linear-gradient(160deg, #0f2a44, var(--sky-dark)); color: #fff; }
+.trust-card h3 { color: #fff; }
+.trust-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.trust-list li { position: relative; padding-left: 30px; color: rgba(255,255,255,.88); font-size: .95rem; }
+.trust-list li::before {
+  content: "✓"; position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--sun); color: var(--ink); font-size: .75rem; font-weight: 800;
+}
+@media (max-width: 640px) { .form-row--pair { grid-template-columns: 1fr 1fr; gap: 12px; } }

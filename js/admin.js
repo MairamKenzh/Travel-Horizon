@@ -367,8 +367,8 @@ function initPickMap() {
     return;
   }
   pickMap = L.map("pick-map").setView(DEFAULT_LOCATION, 6);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 18,
   }).addTo(pickMap);
   pickMarker = L.marker(DEFAULT_LOCATION, { draggable: true }).addTo(pickMap);

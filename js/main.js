@@ -15,6 +15,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initDestinations().then(initMap);
   initConverter();
   initTripForm();
+  initSteppers();
+  initFloatingCta();
   setYear();
 });
 
@@ -47,6 +49,7 @@ const SCRIPT_STRINGS = {
   "js.close": "Close",
   "js.mapError": "The map needs an internet connection to load.",
   "card.more": "View details",
+  "cta.float": "Plan my trip",
 };
 
 let currentLang = "en";
@@ -501,8 +504,8 @@ function initMap() {
   }
 
   const map = L.map(el, { scrollWheelZoom: false }).setView([41.4, 75.0], 6);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 18,
   }).addTo(map);
 
@@ -645,6 +648,47 @@ function initTripForm() {
       button.innerHTML = label;
     }
   });
+}
+
+/* ---------- − / + buttons for number fields ---------- */
+function initSteppers() {
+  document.querySelectorAll(".stepper").forEach((stepper) => {
+    const input = stepper.querySelector("input");
+    const [minus, plus] = stepper.querySelectorAll("button");
+    const update = () => {
+      minus.disabled = Number(input.value) <= Number(input.min);
+      plus.disabled = Number(input.value) >= Number(input.max);
+    };
+    stepper.addEventListener("click", (e) => {
+      const step = Number(e.target.dataset.step);
+      if (!step) return;
+      const next = Math.min(Number(input.max), Math.max(Number(input.min), (Number(input.value) || 0) + step));
+      input.value = next;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("blur")); // re-check the field so an old error disappears
+    });
+    input.addEventListener("input", update);
+    input.form?.addEventListener("reset", () => setTimeout(update));
+    update();
+  });
+}
+
+/* ---------- Floating "Plan my trip" button on phones ---------- */
+function initFloatingCta() {
+  const page = location.pathname.split("/").pop();
+  if (["contact.html", "admin.html"].includes(page)) return;
+  const link = document.createElement("a");
+  link.className = "float-cta";
+  link.href = "contact.html";
+  const label = () => (link.textContent = `🧳 ${t("cta.float")}`);
+  label();
+  document.body.append(link);
+  document.body.classList.add("has-float-cta");
+  document.addEventListener("languagechange", label);
+  // Appears once the visitor has scrolled past the top banner
+  const toggle = () => link.classList.toggle("show", window.scrollY > window.innerHeight * 0.6);
+  window.addEventListener("scroll", toggle, { passive: true });
+  toggle();
 }
 
 function setYear() {

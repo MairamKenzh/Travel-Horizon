@@ -45,38 +45,31 @@
     </section>
 
     <section class="section">
-      <div class="container split" style="align-items:start">
+      <div class="container contact-layout">
         <form class="form reveal" id="trip-form" novalidate>
-          <h2 style="font-size:1.6rem" data-i18n="form.title">Trip request</h2>
-          <div class="form-row">
-            <div class="field">
+          <h2 class="form-title" data-i18n="form.title">Trip request</h2>
+          <fieldset class="form-section">
+            <legend><span class="form-step">1</span><span data-i18n="form.s1">Your contact details</span></legend>
+
+            <div class="form-row">
+              <div class="field">
               <label for="name" data-i18n="form.name">Full name *</label>
               <input type="text" id="name" name="name" autocomplete="name">
               <span class="error" data-i18n="form.nameErr">Please enter your name.</span>
             </div>
-            <div class="field">
+              <div class="field">
               <label for="email" data-i18n="form.email">Email *</label>
               <input type="email" id="email" name="email" autocomplete="email">
               <span class="error" data-i18n="form.emailErr">Please enter a valid email address.</span>
             </div>
-          </div>
-          <div class="form-row">
-            <div class="field">
+            </div>
+            <div class="form-row">
+              <div class="field">
               <label for="phone" data-i18n="form.phone">Phone, WhatsApp or Telegram</label>
               <input type="text" id="phone" name="phone" autocomplete="tel" placeholder="+996 700 123 456">
               <span class="error" data-i18n="form.phoneErr">Please enter a valid phone number or Telegram username.</span>
             </div>
-            <div class="field">
-              <label for="destination" data-i18n="form.destination">Where do you want to go?</label>
-              <input type="text" id="destination" name="destination" maxlength="120" placeholder="Song-Kul, Issyk-Kul…" data-i18n-placeholder="form.destinationPh">
-            </div>
-          </div>
-          <div class="hp-field" aria-hidden="true">
-            <label for="website">Website</label>
-            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
-          </div>
-          <div class="form-row">
-            <div class="field">
+              <div class="field">
               <label for="country" data-i18n="form.country">Your country *</label>
               <select id="country" name="country">
                 <option value="" data-i18n="form.select">Select…</option>
@@ -97,25 +90,39 @@
               </select>
               <span class="error" data-i18n="form.countryErr">Please choose your country.</span>
             </div>
-            <div class="field">
+            </div>
+          </fieldset>
+          <fieldset class="form-section">
+            <legend><span class="form-step">2</span><span data-i18n="form.s2">Your trip</span></legend>
+
+            <div class="form-row">
+              <div class="field">
+              <label for="destination" data-i18n="form.destination">Where do you want to go?</label>
+              <input type="text" id="destination" name="destination" maxlength="120" placeholder="Song-Kul, Issyk-Kul…" data-i18n-placeholder="form.destinationPh">
+            </div>
+              <div class="field">
               <label for="arrival" data-i18n="form.arrival">Arrival date *</label>
               <input type="date" id="arrival" name="arrival">
               <span class="error" data-i18n="form.arrivalErr">Please choose a future date.</span>
             </div>
-          </div>
-          <div class="form-row">
-            <div class="field">
+            </div>
+            <div class="form-row form-row--pair">
+              <div class="field">
               <label for="days" data-i18n="form.days">Trip length (days) *</label>
-              <input type="number" id="days" name="days" min="1" max="60" value="7">
+              <div class="stepper"><button type="button" data-step="-1" aria-label="−">−</button><input type="number" id="days" name="days" min="1" max="60" value="7"><button type="button" data-step="1" aria-label="+">+</button></div>
               <span class="error" data-i18n="form.daysErr">Between 1 and 60 days (visa-free limit).</span>
             </div>
-            <div class="field">
+              <div class="field">
               <label for="travelers" data-i18n="form.travelers">Travellers *</label>
-              <input type="number" id="travelers" name="travelers" min="1" max="30" value="2">
+              <div class="stepper"><button type="button" data-step="-1" aria-label="−">−</button><input type="number" id="travelers" name="travelers" min="1" max="30" value="2"><button type="button" data-step="1" aria-label="+">+</button></div>
               <span class="error" data-i18n="form.travelersErr">Between 1 and 30 people.</span>
             </div>
-          </div>
-          <div class="field">
+            </div>
+          </fieldset>
+          <fieldset class="form-section">
+            <legend><span class="form-step">3</span><span data-i18n="form.s3">Preferences</span></legend>
+
+            <div class="field">
             <label data-i18n="form.interests">Interests</label>
             <div class="checks">
               <label><input type="checkbox" name="interests" value="trekking"> <span data-i18n="int.trek">Trekking</span></label>
@@ -126,7 +133,7 @@
               <label><input type="checkbox" name="interests" value="ski"> <span data-i18n="int.ski">Skiing</span></label>
             </div>
           </div>
-          <div class="field">
+            <div class="field">
             <label for="budget" data-i18n="form.budget">Budget per person</label>
             <select id="budget" name="budget">
               <option value="low" data-i18n="budget.1">Backpacker (under $40/day)</option>
@@ -134,15 +141,31 @@
               <option value="high" data-i18n="budget.3">Premium ($100+/day)</option>
             </select>
           </div>
-          <div class="field">
+            <div class="field">
             <label for="message" data-i18n="form.message">Anything else?</label>
             <textarea id="message" name="message" rows="4" placeholder="Special requests, dietary needs, places you dream of…" data-i18n-placeholder="form.messagePh"></textarea>
           </div>
-          <button type="submit" class="btn btn--dark" data-i18n="form.submit">Send request</button>
+          </fieldset>
+          <div class="hp-field" aria-hidden="true">
+            <label for="website">Website</label>
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+          </div>
+          <div class="form-submit">
+            <button type="submit" class="btn btn--primary btn--lg" data-i18n="form.submit">Send request</button>
+            <p class="form-note" data-i18n="form.note">No payment now. We'll reply within 24 hours.</p>
+          </div>
           <div class="success" role="status"></div>
         </form>
 
         <aside class="contact-cards">
+          <div class="contact-card trust-card reveal">
+            <h3 data-i18n="trust.title">Why plan with us</h3>
+            <ul class="trust-list">
+              <li data-i18n="trust.1">Free, personal itinerary from local experts</li>
+              <li data-i18n="trust.2">Reply within 24 hours by email, WhatsApp or Telegram</li>
+              <li data-i18n="trust.3">No payment and no obligation until you confirm</li>
+            </ul>
+          </div>
           <div class="contact-card reveal">
             <h3 data-i18n="info.office">📍 Office</h3>
             <p data-i18n="info.address">Chuy Avenue, Bishkek, Kyrgyz Republic</p>

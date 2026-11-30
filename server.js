@@ -7,7 +7,9 @@
    ========================================================================== */
 
 const express = require("express");
+const swaggerUi = require("swagger-ui-express");
 const { createClient } = require("@supabase/supabase-js");
+const openapi = require("./docs/openapi");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -103,6 +105,13 @@ app.use((req, res, next) => {
   if (page && fs.existsSync(path.join(ROOT, page[1]))) return res.sendFile(path.join(ROOT, page[1]));
   next();
 });
+
+// API documentation: Swagger UI and the raw OpenAPI spec (docs/openapi.js)
+app.get("/api-docs.json", (req, res) => res.json(openapi));
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openapi, {
+  customSiteTitle: "Travel Horizon API",
+  swaggerOptions: { docExpansion: "list", displayRequestDuration: true, tryItOutEnabled: false },
+}));
 
 // Public Supabase settings for the admin panel. The anon key is safe in a browser: RLS protects the data.
 app.get("/api/config", (req, res) => {

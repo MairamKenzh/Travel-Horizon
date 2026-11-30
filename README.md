@@ -37,6 +37,7 @@ npm start
 
 - Website: <http://localhost:3000>
 - Admin panel: <http://localhost:3000/admin.html>
+- API documentation (Swagger UI): <http://localhost:3000/api-docs>; raw OpenAPI JSON: <http://localhost:3000/api-docs.json>
 
 ## Admin panel
 
@@ -63,6 +64,9 @@ To add or remove an admin, use Supabase: **Authentication → Users** and the `a
 | POST | `/api/bookings` | Send a booking request (validated, saved, then sent to Telegram) |
 | GET | `/api/config` | Public Supabase settings for the admin panel |
 | GET | `/api/images` | Built-in photos offered in the admin panel |
+
+Full documentation of every endpoint (fields, validation rules, status codes, examples, Try it out) is at
+`/api-docs`. The spec lives in `docs/openapi.js`: update it whenever you change an endpoint in `server.js`.
 
 **Security:** Row Level Security lets anyone read places, and only accounts in `admins` change places or
 photos and read bookings. Visitors can't write to the database directly: bookings go through the server,
