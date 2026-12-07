@@ -1,7 +1,7 @@
 # Travel Horizon
 
 A travel guide to Kyrgyzstan for foreign tourists, in 6 languages, with booking requests sent to
-Telegram and an admin panel. Data and admin login are handled by [Supabase](https://supabase.com).
+Telegram, visitor accounts and an admin panel. Data and logins are handled by [Supabase](https://supabase.com).
 
 ## Setup
 
@@ -20,6 +20,22 @@ Requires [Node.js](https://nodejs.org) 24.
    on conflict (user_id) do update set role = 'admin';
    ```
 
+5. **Authentication → URL Configuration:** set **Site URL** to your site's address
+   (for example `https://travel-horizon.onrender.com`) and add `http://localhost:3000/**` and
+   `https://<your-site>/**` to **Redirect URLs**. Email confirmation links open `/account.html`.
+6. **Authentication → Sign In / Providers → Email:** decide whether new visitors must confirm their email.
+   Supabase's built-in email service sends only a few emails per hour, so for a demo or a class project
+   switch **Confirm email** off (visitors are signed in right after registering). Leave it on if you
+   set up your own SMTP server.
+
+Already have a database from an older version? Run `supabase/add-user-accounts.sql` once to add
+visitor accounts (it links booking requests to accounts).
+
+**Free projects are paused** after about a week without activity. If the site shows no places and the
+server log says `ENOTFOUND <project>.supabase.co`, open the project in the Supabase dashboard and press
+**Restore**. If the project was deleted, create a new one, repeat the steps above, and put the new keys in
+`.env.local` and in Render's environment variables.
+
 ### 2. Telegram
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
@@ -36,13 +52,27 @@ npm start
 ```
 
 - Website: <http://localhost:3000>
+- Visitor account (register / sign in): <http://localhost:3000/account.html>
 - Admin panel: <http://localhost:3000/admin.html>
 - API documentation (Swagger UI): <http://localhost:3000/api-docs>; raw OpenAPI JSON: <http://localhost:3000/api-docs.json>
+
+## Visitor accounts
+
+Visitors can create an account on `/account.html` (name, email, password) and sign in. Signed-in visitors:
+
+- see all the trip requests they sent and their status (Received, We contacted you, Completed), which the
+  team sets in the admin panel;
+- get their name and email filled in on the trip request form.
+
+Signing in is optional: guests can still send requests. The header shows **Sign in** or the visitor's
+name on every page. Accounts live in Supabase Auth; a visitor account has no admin rights unless it is
+added to the `admins` table.
 
 ## Admin panel
 
 - **Places:** add, edit or delete destinations, with texts in 6 languages, a photo, categories and a map location.
-- **Bookings:** read requests, set their status (new, contacted, closed), or delete them.
+- **Bookings:** read requests, set their status (new, contacted, closed), or delete them. Requests from
+  signed-in visitors are marked "registered user".
 - **Account:** change your password.
 
 To add or remove an admin, use Supabase: **Authentication → Users** and the `admins` table.
@@ -56,20 +86,26 @@ To add or remove an admin, use Supabase: **Authentication → Users** and the `a
 | Starting places | `supabase/seed.sql` |
 | Admin panel (talks to Supabase directly) | `admin.html`, `js/admin.js`, `css/admin.css` |
 | Public site | `*.html`, `css/style.css`, `js/main.js` |
+| Visitor account page | `account.html`, `js/account.js` |
 | Translations of the fixed site text | `js/i18n/*.js` |
 
 | Method | URL | Purpose |
 |---|---|---|
 | GET | `/api/places` | List places |
 | POST | `/api/bookings` | Send a booking request (validated, saved, then sent to Telegram) |
-| GET | `/api/config` | Public Supabase settings for the admin panel |
+| POST | `/api/auth/register` | Create a visitor account |
+| POST | `/api/auth/login` | Sign in, returns a session (access token) |
+| GET | `/api/auth/me` | The signed-in visitor (needs `Authorization: Bearer <token>`) |
+| GET | `/api/my/bookings` | The visitor's own requests (needs the token) |
+| GET | `/api/config` | Public Supabase settings for the admin panel and the visitor's session |
 | GET | `/api/images` | Built-in photos offered in the admin panel |
 
 Full documentation of every endpoint (fields, validation rules, status codes, examples, Try it out) is at
 `/api-docs`. The spec lives in `docs/openapi.js`: update it whenever you change an endpoint in `server.js`.
 
 **Security:** Row Level Security lets anyone read places, and only accounts in `admins` change places or
-photos and read bookings. Visitors can't write to the database directly: bookings go through the server,
+photos and read bookings; a signed-in visitor can read only their own bookings. Visitors can't write to
+the database directly: registration, sign-in and bookings go through the server,
 which holds `SUPABASE_SERVICE_KEY` and `TELEGRAM_BOT_TOKEN`. Keep both out of the browser and out of Git.
 
 A booking is saved before the Telegram message is sent, so it isn't lost if Telegram is down. The admin

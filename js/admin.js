@@ -492,7 +492,7 @@ function renderBookings() {
       <div class="booking__head">
         <div>
           <strong>${esc(b.name)}</strong>
-          <span class="muted">${esc(new Date(b.created_at).toLocaleString())}${b.telegram_sent ? "" : " · ⚠️ not sent to Telegram"}</span>
+          <span class="muted">${esc(new Date(b.created_at).toLocaleString())}${b.user_id ? " · 👤 registered user" : ""}${b.telegram_sent ? "" : " · ⚠️ not sent to Telegram"}</span>
         </div>
         <div class="booking__actions">
           <select data-action="status" aria-label="Status">

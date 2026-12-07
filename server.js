@@ -1,7 +1,8 @@
 /* ==========================================================================
    Travel Horizon — web server
    Serves the website, reads places from Supabase and receives booking requests
-   (saved to Supabase, then sent to Telegram). Secret keys stay on this server.
+   (saved to Supabase, then sent to Telegram). Visitors can register and sign in
+   (Supabase Auth) to see their own requests. Secret keys stay on this server.
    The admin panel talks to Supabase directly and is protected by its RLS rules.
    Run with:  npm start   →   http://localhost:3000   (admin: /admin.html)
    ========================================================================== */
@@ -21,8 +22,66 @@ const supabase = SUPABASE_URL && SUPABASE_SERVICE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 
+// A fresh client for each sign-up / sign-in, so one visitor's session is never kept for another
+const authClient = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+});
+
 const NOT_CONFIGURED = { error: "The database is not configured on the server." };
 const clean = (v, max) => String(v ?? "").trim().slice(0, max);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/* ---------- Simple per-IP rate limit ---------- */
+function rateLimiter(max, windowMs) {
+  const hits = new Map(); // ip -> { count, until }
+  return {
+    blocked(ip) {
+      const h = hits.get(ip);
+      return Boolean(h && h.until > Date.now() && h.count >= max);
+    },
+    hit(ip) {
+      const h = hits.get(ip);
+      const active = h && h.until > Date.now();
+      if (hits.size > 5000) hits.clear(); // keep memory bounded
+      hits.set(ip, { count: active ? h.count + 1 : 1, until: active ? h.until : Date.now() + windowMs });
+    },
+  };
+}
+
+/* ---------- Visitor accounts (Supabase Auth) ---------- */
+const publicUser = (u) => ({
+  id: u.id,
+  email: u.email,
+  name: u.user_metadata?.name || "",
+  created_at: u.created_at,
+});
+const publicSession = (s) => s && {
+  access_token: s.access_token,
+  refresh_token: s.refresh_token,
+  expires_at: s.expires_at,
+  token_type: "bearer",
+};
+
+// The signed-in user from "Authorization: Bearer <access token>".
+// Returns undefined when there is no header, null when the token is invalid or expired.
+async function userFromRequest(req) {
+  const header = req.get("authorization");
+  if (!header) return undefined;
+  const token = header.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!token) return null;
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error) {
+    if (error.status && error.status < 500) return null;
+    throw error;
+  }
+  return data.user;
+}
+
+async function requireUser(req, res) {
+  const user = await userFromRequest(req);
+  if (!user) res.status(401).json({ error: "Please sign in." });
+  return user;
+}
 
 /* ---------- Booking requests ---------- */
 function validateBooking(body) {
@@ -43,7 +102,7 @@ function validateBooking(body) {
   // A day of leeway: the visitor's "today" can be ahead of or behind the server's
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const valid = b.name.length >= 2
-    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)
+    && EMAIL_RE.test(b.email)
     && (!b.phone || /^[+\d@\w][\d\w\s()@._-]{4,39}$/.test(b.phone))
     && b.country
     && /^\d{4}-\d{2}-\d{2}$/.test(b.arrival) && !Number.isNaN(Date.parse(b.arrival)) && b.arrival >= yesterday
@@ -110,10 +169,11 @@ app.use((req, res, next) => {
 app.get("/api-docs.json", (req, res) => res.json(openapi));
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openapi, {
   customSiteTitle: "Travel Horizon API",
-  swaggerOptions: { docExpansion: "list", displayRequestDuration: true, tryItOutEnabled: false },
+  swaggerOptions: { docExpansion: "list", displayRequestDuration: true, tryItOutEnabled: false, persistAuthorization: true },
 }));
 
-// Public Supabase settings for the admin panel. The anon key is safe in a browser: RLS protects the data.
+// Public Supabase settings for the admin panel and for keeping visitors' sessions in the browser.
+// The anon key is safe in a browser: RLS protects the data.
 app.get("/api/config", (req, res) => {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
   res.json({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY });
@@ -131,20 +191,21 @@ app.get("/api/images", (req, res) => {
   res.json(fs.readdirSync(path.join(ROOT, "images")).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => `images/${f}`));
 });
 
-const recentBookings = new Map(); // ip -> { count, until }
+const bookingLimit = rateLimiter(5, 10 * 60 * 1000);
 
 app.post("/api/bookings", async (req, res) => {
   if (!supabase) return res.status(503).json(NOT_CONFIGURED);
   if (req.body?.website) return res.status(201).json({ ok: true }); // hidden field only bots fill in
-
-  const limit = recentBookings.get(req.ip);
-  const count = limit && limit.until > Date.now() ? limit.count : 0;
-  if (count >= 5) return res.status(429).json({ error: "Too many requests." });
+  if (bookingLimit.blocked(req.ip)) return res.status(429).json({ error: "Too many requests." });
 
   const booking = validateBooking(req.body || {});
   if (!booking) return res.status(400).json({ error: "Please check the form." });
-  if (recentBookings.size > 5000) recentBookings.clear(); // keep memory bounded
-  recentBookings.set(req.ip, { count: count + 1, until: count ? limit.until : Date.now() + 10 * 60 * 1000 });
+
+  // Signing in is optional; a signed-in visitor's request appears in their account
+  const user = await userFromRequest(req);
+  if (user === null) return res.status(401).json({ error: "Your session has expired. Please sign in again." });
+  if (user) booking.user_id = user.id;
+  bookingLimit.hit(req.ip);
 
   // Save first: a Telegram outage must not lose the request
   const { data, error } = await supabase.from("bookings").insert(booking).select("id").single();
@@ -154,6 +215,85 @@ app.post("/api/bookings", async (req, res) => {
     if (updateError) console.error("Could not mark booking as sent:", updateError.message);
   }
   res.status(201).json({ ok: true });
+});
+
+/* ---------- Accounts ---------- */
+const authLimit = rateLimiter(10, 10 * 60 * 1000); // failed sign-ins and all sign-ups, per IP
+
+// Supabase Auth errors that are the visitor's fault, mapped to our answers
+function authError(res, error) {
+  if (error.code === "user_already_exists" || error.code === "email_exists") {
+    return res.status(409).json({ error: "An account with this email already exists." });
+  }
+  if (error.code === "invalid_credentials") return res.status(401).json({ error: "Wrong email or password." });
+  if (error.code === "email_not_confirmed") {
+    return res.status(403).json({ error: "Please confirm your email first: open the link we sent you." });
+  }
+  if (error.code === "weak_password") return res.status(400).json({ error: "The password is too weak." });
+  if (error.status === 429 || /rate limit/i.test(error.code || "")) {
+    return res.status(429).json({ error: "Too many requests." });
+  }
+  if (error.status === 400 || error.status === 422) return res.status(400).json({ error: "Please check the form." });
+  throw error;
+}
+
+app.post("/api/auth/register", async (req, res) => {
+  if (!supabase || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
+  if (authLimit.blocked(req.ip)) return res.status(429).json({ error: "Too many requests." });
+  const name = clean(req.body?.name, 100);
+  const email = clean(req.body?.email, 150).toLowerCase();
+  const password = String(req.body?.password ?? "");
+  if (name.length < 2 || !EMAIL_RE.test(email) || password.length < 8 || password.length > 72) {
+    return res.status(400).json({ error: "Please check the form." });
+  }
+  authLimit.hit(req.ip);
+
+  const { data, error } = await authClient().auth.signUp({
+    email,
+    password,
+    options: { data: { name }, emailRedirectTo: `${req.protocol}://${req.get("host")}/account.html` },
+  });
+  if (error) return authError(res, error);
+  // With email confirmation on, Supabase hides existing accounts by returning a user without identities
+  if (!data.user?.identities?.length) return res.status(409).json({ error: "An account with this email already exists." });
+  res.status(201).json({
+    user: publicUser(data.user),
+    session: publicSession(data.session),
+    confirmEmail: !data.session,
+  });
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  if (!supabase || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
+  if (authLimit.blocked(req.ip)) return res.status(429).json({ error: "Too many requests." });
+  const email = clean(req.body?.email, 150).toLowerCase();
+  const password = String(req.body?.password ?? "");
+  if (!EMAIL_RE.test(email) || !password) return res.status(400).json({ error: "Please check the form." });
+
+  const { data, error } = await authClient().auth.signInWithPassword({ email, password });
+  if (error) {
+    authLimit.hit(req.ip);
+    return authError(res, error);
+  }
+  res.json({ user: publicUser(data.user), session: publicSession(data.session) });
+});
+
+app.get("/api/auth/me", async (req, res) => {
+  if (!supabase) return res.status(503).json(NOT_CONFIGURED);
+  const user = await requireUser(req, res);
+  if (user) res.json(publicUser(user));
+});
+
+app.get("/api/my/bookings", async (req, res) => {
+  if (!supabase) return res.status(503).json(NOT_CONFIGURED);
+  const user = await requireUser(req, res);
+  if (!user) return;
+  const { data, error } = await supabase.from("bookings")
+    .select("id, created_at, destination, arrival, days, travelers, interests, budget, message, status")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  res.json(data);
 });
 
 app.use("/api", (req, res) => res.status(404).json({ error: "Not found." }));

@@ -48,6 +48,7 @@ create policy "Admins can delete places" on public.places
 
 -- Booking requests. Visitors never write here directly: the server validates each
 -- request and inserts it with the secret key, then notifies Telegram.
+-- Visitors may register (Supabase Auth); their requests are then linked by user_id.
 create table public.bookings (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
@@ -64,9 +65,14 @@ create table public.bookings (
   message text not null default '',
   language text not null default 'en',
   status text not null default 'new' check (status in ('new', 'contacted', 'closed')),
-  telegram_sent boolean not null default false
+  telegram_sent boolean not null default false,
+  user_id uuid references auth.users (id) on delete set null -- set when a signed-in visitor sent it
 );
+create index bookings_user_id_idx on public.bookings (user_id);
 alter table public.bookings enable row level security;
+
+create policy "Users can read their own bookings" on public.bookings
+  for select to authenticated using (user_id = auth.uid());
 
 create policy "Admins can read bookings" on public.bookings
   for select to authenticated using (public.is_admin());

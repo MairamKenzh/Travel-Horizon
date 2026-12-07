@@ -18,6 +18,29 @@ const serverError = errorResponse(
   "Server error.",
 );
 
+const notConfigured = errorResponse(
+  "The server has no Supabase settings (`SUPABASE_URL`, `SUPABASE_ANON_KEY` or `SUPABASE_SERVICE_KEY` is missing).",
+  "The database is not configured on the server.",
+);
+const unauthorized = errorResponse(
+  "The `Authorization: Bearer <access_token>` header is missing, or the token is invalid or expired.",
+  "Please sign in.",
+);
+
+/* ---------- Example accounts ---------- */
+const exampleUser = {
+  id: "8b0c5f8e-3c1a-4f7e-9d61-2a4b6c8d0e12",
+  email: "anna@example.com",
+  name: "Anna Müller",
+  created_at: "2026-12-07T10:02:44.120+00:00",
+};
+const exampleSession = {
+  access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI4YjBjNWY4ZSJ9.xxxx",
+  refresh_token: "v1.Mz2kT9yQd7wPqLs",
+  expires_at: 1796551364,
+  token_type: "bearer",
+};
+
 /* ---------- Example data (taken from the real seed data) ---------- */
 const issykKul = {
   id: "issykkul",
@@ -64,8 +87,19 @@ module.exports = {
       "- A request body larger than **20 KB** returns **413**; a body that is not valid JSON returns **400**.",
       "",
       "### Authorization",
-      "None of these endpoints needs authorization: they are public, and the secret keys (Supabase service key,",
-      "Telegram bot token) stay on the server.",
+      "Most endpoints are public, and the secret keys (Supabase service key, Telegram bot token) stay on the server.",
+      "",
+      "Visitors can create an account (`POST /api/auth/register`) and sign in (`POST /api/auth/login`).",
+      "Both return a **session** with an `access_token`. Send it as `Authorization: Bearer <access_token>` to:",
+      "- `GET /api/auth/me` and `GET /api/my/bookings` (required);",
+      "- `POST /api/bookings` (optional: the request is then linked to the account).",
+      "",
+      "Access tokens expire after about an hour (`expires_at`, Unix seconds). The website renews them with the",
+      "`refresh_token` through the Supabase client. To try the protected endpoints here, sign in with",
+      "`POST /api/auth/login`, copy `session.access_token`, press **Authorize** at the top and paste it.",
+      "",
+      "Accounts are stored in **Supabase Auth**. If email confirmation is switched on in Supabase, a new account",
+      "must open the link from the email before it can sign in.",
       "",
       "Admin features (adding, editing and deleting places, reading bookings) are **not** endpoints of this server.",
       "The admin panel (`/admin.html`) signs in with **Supabase Auth** and works with the Supabase tables `places`",
@@ -83,6 +117,7 @@ module.exports = {
   tags: [
     { name: "Places", description: "Destinations shown on the website and the map" },
     { name: "Bookings", description: "Trip requests sent by visitors from the contact form" },
+    { name: "Accounts", description: "Visitor registration, sign-in and the visitor's own requests (`/account.html`)" },
     { name: "Admin panel", description: "Helpers used by the admin panel (`/admin.html`)" },
   ],
 
@@ -141,6 +176,10 @@ module.exports = {
           "Text fields are trimmed, and text longer than the limit is cut to that length (not rejected).",
           "Unknown fields are ignored.",
           "",
+          "**Signed-in visitors:** with `Authorization: Bearer <access_token>` the request is linked to the account",
+          "and shows up in `GET /api/my/bookings`. Without the header it is saved as a guest request.",
+          "An invalid or expired token returns **401** and saves nothing (checked after the validation in step 4).",
+          "",
           "**Example from a frontend:**",
           "```js",
           "const res = await fetch(\"/api/bookings\", {",
@@ -154,6 +193,7 @@ module.exports = {
           "```",
         ].join("\n"),
         operationId: "createBooking",
+        security: [{}, { bearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -211,6 +251,10 @@ module.exports = {
               },
             },
           },
+          401: errorResponse(
+            "An `Authorization` header was sent but the token is invalid or expired. Sign in again, or send the request without the header.",
+            "Your session has expired. Please sign in again.",
+          ),
           413: errorResponse("The request body is larger than 20 KB.", "Bad request."),
           429: errorResponse("This IP address already sent 5 accepted requests in the last 10 minutes. Try again later.", "Too many requests."),
           500: serverError,
@@ -218,6 +262,164 @@ module.exports = {
             "The server has no Supabase settings (`SUPABASE_URL` or `SUPABASE_SERVICE_KEY` is missing).",
             "The database is not configured on the server.",
           ),
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/auth/register": {
+      post: {
+        tags: ["Accounts"],
+        summary: "Create an account",
+        description: [
+          "Registers a visitor in **Supabase Auth** with a name, email and password.",
+          "",
+          "**What the server does, in this order:**",
+          "1. If the database is not configured → **503**.",
+          "2. If this IP address already made **10** sign-ups or failed sign-ins in the current 10-minute window → **429**.",
+          "3. Validates the fields → **400** if anything is wrong.",
+          "4. Creates the account. If the email is already registered → **409**.",
+          "",
+          "**Answer (201):**",
+          "- Email confirmation **off** in Supabase: `session` holds the tokens and `confirmEmail` is `false`.",
+          "  The visitor is signed in right away.",
+          "- Email confirmation **on**: `session` is `null` and `confirmEmail` is `true`. Supabase emails a link",
+          "  that opens `/account.html`; after that the visitor can sign in.",
+          "",
+          "The email is trimmed and lowercased; the name is trimmed and cut to 100 characters.",
+        ].join("\n"),
+        operationId: "register",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/RegisterRequest" },
+              examples: {
+                valid: { summary: "New account", value: { name: "Anna Müller", email: "anna@example.com", password: "Issyk-Kul-2027" } },
+                invalid: { summary: "Invalid data (returns 400)", value: { name: "A", email: "anna@", password: "123" } },
+              },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: "Account created.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/AuthResult" },
+                examples: {
+                  signedIn: { summary: "Email confirmation off", value: { user: exampleUser, session: exampleSession, confirmEmail: false } },
+                  confirm: { summary: "Email confirmation on", value: { user: exampleUser, session: null, confirmEmail: true } },
+                },
+              },
+            },
+          },
+          400: errorResponse("A field is missing or invalid, or Supabase rejected the password.", "Please check the form."),
+          409: errorResponse("An account with this email already exists.", "An account with this email already exists."),
+          429: errorResponse("Too many sign-ups or failed sign-ins from this IP address, or Supabase's own email limit was reached.", "Too many requests."),
+          500: serverError,
+          503: notConfigured,
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/auth/login": {
+      post: {
+        tags: ["Accounts"],
+        summary: "Sign in",
+        description: [
+          "Signs a visitor in with email and password and returns a session.",
+          "",
+          "Use `session.access_token` as `Authorization: Bearer <token>` for the protected endpoints.",
+          "Failed attempts count towards the limit of **10 per 10 minutes** per IP address (shared with sign-ups).",
+        ].join("\n"),
+        operationId: "login",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/LoginRequest" },
+              example: { email: "anna@example.com", password: "Issyk-Kul-2027" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Signed in.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/LoginResult" },
+                example: { user: exampleUser, session: exampleSession },
+              },
+            },
+          },
+          400: errorResponse("The email is not valid or the password is empty.", "Please check the form."),
+          401: errorResponse("The email or password is wrong.", "Wrong email or password."),
+          403: errorResponse("Email confirmation is on and the visitor has not opened the link yet.", "Please confirm your email first: open the link we sent you."),
+          429: errorResponse("Too many failed sign-ins or sign-ups from this IP address.", "Too many requests."),
+          500: serverError,
+          503: notConfigured,
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/auth/me": {
+      get: {
+        tags: ["Accounts"],
+        summary: "Get the signed-in visitor",
+        description: "Returns the account that the access token belongs to. Useful to check that a saved token is still valid.",
+        operationId: "getMe",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: "The signed-in visitor.",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" }, example: exampleUser } },
+          },
+          401: unauthorized,
+          500: serverError,
+          503: notConfigured,
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/my/bookings": {
+      get: {
+        tags: ["Accounts"],
+        summary: "List my booking requests",
+        description: [
+          "Returns the booking requests sent while signed in with this account, newest first.",
+          "Requests sent as a guest (without a token) are not included, even with the same email.",
+          "Contact details and internal fields are left out.",
+        ].join("\n"),
+        operationId: "listMyBookings",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: "The visitor's requests (an empty array if there are none).",
+            content: {
+              "application/json": {
+                schema: { type: "array", items: { $ref: "#/components/schemas/MyBooking" } },
+                example: [{
+                  id: 42,
+                  created_at: "2026-12-07T10:15:02.511+00:00",
+                  destination: "Song-Kul Lake",
+                  arrival: "2027-06-15",
+                  days: 7,
+                  travelers: 2,
+                  interests: ["Trekking", "Horse riding"],
+                  budget: "Comfort ($40–100/day)",
+                  message: "We would like to spend two nights in a yurt camp.",
+                  status: "new",
+                }],
+              },
+            },
+          },
+          401: unauthorized,
+          500: serverError,
+          503: notConfigured,
         },
       },
     },
@@ -284,7 +486,100 @@ module.exports = {
 
   /* ==================================================================== */
   components: {
+    securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "`session.access_token` from `POST /api/auth/login` or `POST /api/auth/register`.",
+      },
+    },
     schemas: {
+      RegisterRequest: {
+        type: "object",
+        required: ["name", "email", "password"],
+        properties: {
+          name: { type: "string", minLength: 2, maxLength: 100, description: "Visitor's name: at least 2 characters after trimming.", example: "Anna Müller" },
+          email: { type: "string", format: "email", maxLength: 150, description: "Email used to sign in. Stored in lowercase.", example: "anna@example.com" },
+          password: { type: "string", format: "password", minLength: 8, maxLength: 72, description: "8–72 characters.", example: "Issyk-Kul-2027" },
+        },
+      },
+
+      LoginRequest: {
+        type: "object",
+        required: ["email", "password"],
+        properties: {
+          email: { type: "string", format: "email", example: "anna@example.com" },
+          password: { type: "string", format: "password", example: "Issyk-Kul-2027" },
+        },
+      },
+
+      User: {
+        type: "object",
+        description: "A visitor account.",
+        required: ["id", "email", "name", "created_at"],
+        properties: {
+          id: { type: "string", format: "uuid", description: "Account id in Supabase Auth.", example: exampleUser.id },
+          email: { type: "string", format: "email", example: exampleUser.email },
+          name: { type: "string", description: "Name given at registration.", example: exampleUser.name },
+          created_at: { type: "string", format: "date-time", description: "When the account was created.", example: exampleUser.created_at },
+        },
+      },
+
+      Session: {
+        type: "object",
+        description: "Tokens of a signed-in visitor.",
+        required: ["access_token", "refresh_token", "expires_at", "token_type"],
+        properties: {
+          access_token: { type: "string", description: "Send as `Authorization: Bearer <access_token>`.", example: exampleSession.access_token },
+          refresh_token: { type: "string", description: "Used by the Supabase client to get a new access token.", example: exampleSession.refresh_token },
+          expires_at: { type: "integer", description: "When the access token expires (Unix time, seconds).", example: exampleSession.expires_at },
+          token_type: { type: "string", enum: ["bearer"], example: "bearer" },
+        },
+      },
+
+      AuthResult: {
+        type: "object",
+        required: ["user", "session", "confirmEmail"],
+        properties: {
+          user: { $ref: "#/components/schemas/User" },
+          session: { allOf: [{ $ref: "#/components/schemas/Session" }], nullable: true, description: "`null` when the email must be confirmed first." },
+          confirmEmail: { type: "boolean", description: "`true` when Supabase sent a confirmation email and the visitor is not signed in yet." },
+        },
+      },
+
+      LoginResult: {
+        type: "object",
+        required: ["user", "session"],
+        properties: {
+          user: { $ref: "#/components/schemas/User" },
+          session: { $ref: "#/components/schemas/Session" },
+        },
+      },
+
+      MyBooking: {
+        type: "object",
+        description: "One of the visitor's own booking requests.",
+        required: ["id", "created_at", "destination", "arrival", "days", "travelers", "interests", "budget", "message", "status"],
+        properties: {
+          id: { type: "integer", example: 42 },
+          created_at: { type: "string", format: "date-time", description: "When the request was sent.", example: "2026-12-07T10:15:02.511+00:00" },
+          destination: { type: "string", description: "May be an empty string.", example: "Song-Kul Lake" },
+          arrival: { type: "string", format: "date", example: "2027-06-15" },
+          days: { type: "integer", example: 7 },
+          travelers: { type: "integer", example: 2 },
+          interests: { type: "array", items: { type: "string" }, example: ["Trekking"] },
+          budget: { type: "string", example: "Comfort ($40–100/day)" },
+          message: { type: "string", example: "" },
+          status: {
+            type: "string",
+            enum: ["new", "contacted", "closed"],
+            description: "Set by the team in the admin panel: `new` (received), `contacted`, `closed` (completed).",
+            example: "new",
+          },
+        },
+      },
+
       Place: {
         type: "object",
         description: "A destination shown on the website.",

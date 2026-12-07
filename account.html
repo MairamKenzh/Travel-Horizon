@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="title.account">My account — Travel Horizon</title>
+  <meta name="description" content="Sign in or create a Travel Horizon account to follow your trip requests to Kyrgyzstan.">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <div class="progress"></div>
+  <header class="header">
+    <div class="container header__inner">
+      <a href="index.html" class="logo">
+        <svg class="logo__mark" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="#d7262e"/><path d="M10 22a8 8 0 0 1 16 0z" fill="#f5b301"/><path d="M18 8v4M9.5 12.5l2.6 2.6M26.5 12.5l-2.6 2.6" stroke="#f5b301" stroke-width="2" stroke-linecap="round"/><path d="M6 22h24M10 26.5h16" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+        Travel Horizon
+      </a>
+      <nav class="nav">
+        <ul>
+          <li><a href="index.html" data-i18n="nav.home">Home</a></li>
+          <li><a href="destinations.html" data-i18n="nav.destinations">Destinations</a></li>
+          <li><a href="history.html" class="nav__history" data-i18n="nav.history">History</a></li>
+          <li><a href="plan.html" data-i18n="nav.plan">Plan Your Trip</a></li>
+          <li><a href="culture.html" data-i18n="nav.culture">Culture &amp; Food</a></li>
+          <li><a href="contact.html" data-i18n="nav.contact">Contact</a></li>
+        </ul>
+      </nav>
+      <div class="lang"></div>
+      <button class="nav-toggle" aria-label="Open menu" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero page-hero--short" style="background-image:url('images/song-kul.jpg')">
+      <div class="container page-hero__content">
+        <span class="eyebrow" data-i18n="acc.hero.eyebrow">Your account</span>
+        <h1 data-i18n="acc.hero.title">Your trips in one place</h1>
+        <p data-i18n="acc.hero.lead">Create a free account to see every trip request you send and follow its status.</p>
+      </div>
+      <span class="page-hero__credit" data-credit="song-kul"></span>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <p class="account-loading" id="account-loading" data-i18n="acc.loading">Loading…</p>
+
+        <!-- Signed out: sign in / create account -->
+        <div class="account-auth" id="auth-view" hidden>
+          <div class="form account-box">
+            <div class="account-tabs" role="tablist">
+              <button type="button" role="tab" id="tab-login" aria-controls="login-form" aria-selected="true" data-i18n="acc.tab.login">Sign in</button>
+              <button type="button" role="tab" id="tab-register" aria-controls="register-form" aria-selected="false" data-i18n="acc.tab.register">Create account</button>
+            </div>
+            <div class="account-msg" id="auth-msg" role="status" hidden></div>
+
+            <form id="login-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+              <div class="field">
+                <label for="login-email" data-i18n="acc.email">Email</label>
+                <input type="email" id="login-email" name="email" autocomplete="email">
+                <span class="error" data-i18n="form.emailErr">Please enter a valid email address.</span>
+              </div>
+              <div class="field">
+                <label for="login-password" data-i18n="acc.password">Password</label>
+                <input type="password" id="login-password" name="password" autocomplete="current-password">
+                <span class="error" data-i18n="acc.err.passwordEmpty">Please enter your password.</span>
+              </div>
+              <button type="submit" class="btn btn--primary btn--lg account-submit" data-i18n="acc.loginBtn">Sign in</button>
+            </form>
+
+            <form id="register-form" role="tabpanel" aria-labelledby="tab-register" novalidate hidden>
+              <div class="field">
+                <label for="reg-name" data-i18n="acc.name">Your name</label>
+                <input type="text" id="reg-name" name="name" autocomplete="name" maxlength="100">
+                <span class="error" data-i18n="form.nameErr">Please enter your name.</span>
+              </div>
+              <div class="field">
+                <label for="reg-email" data-i18n="acc.email">Email</label>
+                <input type="email" id="reg-email" name="email" autocomplete="email" maxlength="150">
+                <span class="error" data-i18n="form.emailErr">Please enter a valid email address.</span>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="reg-password" data-i18n="acc.password">Password</label>
+                  <input type="password" id="reg-password" name="password" autocomplete="new-password" maxlength="72">
+                  <span class="error" data-i18n="acc.err.password">At least 8 characters.</span>
+                </div>
+                <div class="field">
+                  <label for="reg-confirm" data-i18n="acc.confirm">Repeat password</label>
+                  <input type="password" id="reg-confirm" name="confirm" autocomplete="new-password" maxlength="72">
+                  <span class="error" data-i18n="acc.err.confirm">The passwords don't match.</span>
+                </div>
+              </div>
+              <button type="submit" class="btn btn--primary btn--lg account-submit" data-i18n="acc.registerBtn">Create account</button>
+            </form>
+          </div>
+
+          <aside class="contact-card trust-card">
+            <h3 data-i18n="acc.perks.title">Why create an account</h3>
+            <ul class="trust-list">
+              <li data-i18n="acc.perk.1">See every trip request you have sent</li>
+              <li data-i18n="acc.perk.2">Follow the status of each request</li>
+              <li data-i18n="acc.perk.3">Your name and email are filled in for you</li>
+            </ul>
+          </aside>
+        </div>
+
+        <!-- Signed in: profile and trip requests -->
+        <div class="account-profile" id="profile-view" hidden>
+          <aside class="contact-card profile-card">
+            <div class="profile-card__avatar" id="profile-avatar" aria-hidden="true"></div>
+            <h2 class="profile-card__name" id="profile-name"></h2>
+            <p class="profile-card__email" id="profile-email"></p>
+            <p class="profile-card__since" id="profile-since"></p>
+            <a href="contact.html" class="btn btn--primary" data-i18n="acc.newRequest">New trip request</a>
+            <button type="button" class="btn btn--outline" id="signout" data-i18n="acc.signout">Sign out</button>
+          </aside>
+          <div>
+            <h2 class="account-title" data-i18n="acc.myTrips">My trip requests</h2>
+            <div class="my-bookings" id="my-bookings"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__grid">
+      <div>
+        <a href="index.html" class="logo">
+          <svg class="logo__mark" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="#d7262e"/><path d="M10 22a8 8 0 0 1 16 0z" fill="#f5b301"/><path d="M18 8v4M9.5 12.5l2.6 2.6M26.5 12.5l-2.6 2.6" stroke="#f5b301" stroke-width="2" stroke-linecap="round"/><path d="M6 22h24M10 26.5h16" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+          Travel Horizon
+        </a>
+        <p data-i18n="footer.about">An independent travel guide for international visitors to the Kyrgyz Republic.</p>
+      </div>
+      <div>
+        <h4 data-i18n="footer.explore">Explore</h4>
+        <ul>
+          <li><a href="destinations.html" data-i18n="nav.destinations">Destinations</a></li>
+          <li><a href="history.html" data-i18n="nav.history">History</a></li>
+          <li><a href="culture.html" data-i18n="nav.culture">Culture &amp; Food</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 data-i18n="footer.plan">Plan</h4>
+        <ul>
+          <li><a href="plan.html#visa" data-i18n="footer.visa">Visa &amp; entry</a></li>
+          <li><a href="plan.html#transport" data-i18n="footer.transport">Transport</a></li>
+          <li><a href="plan.html#phrases" data-i18n="footer.phrases">Phrasebook</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 data-i18n="footer.help">Help</h4>
+        <ul>
+          <li><a href="contact.html" data-i18n="footer.contact">Contact us</a></li>
+          <li><a href="history.html#sources" data-i18n="footer.sources">Sources &amp; photo credits</a></li>
+          <li><a href="admin.html" data-i18n="footer.admin">🔒 Admin login</a></li>
+          <li><span data-i18n="footer.emergency">Emergency:</span> <strong>112</strong></li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer__bottom">© <span class="year"></span> Travel Horizon · <span data-i18n="footer.project">University web project</span></div>
+  </footer>
+
+  <button class="to-top" aria-label="Back to top">↑</button>
+  <script src="js/i18n/ru.js"></script>
+  <script src="js/i18n/es.js"></script>
+  <script src="js/i18n/it.js"></script>
+  <script src="js/i18n/ky.js"></script>
+  <script src="js/i18n/fr.js"></script>
+  <script src="js/credits.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/account.js"></script>
+</body>
+</html>

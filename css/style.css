@@ -710,3 +710,80 @@ tr:last-child td { border-bottom: 0; }
   display: grid; place-items: center; background: var(--sun); color: var(--ink); font-size: .75rem; font-weight: 800;
 }
 @media (max-width: 640px) { .form-row--pair { grid-template-columns: 1fr 1fr; gap: 12px; } }
+
+/* ==========================================================================
+   Visitor accounts (account.html, header link, note on the trip form)
+   ========================================================================== */
+.account-link {
+  display: flex; align-items: center; gap: 6px; margin-left: 8px; padding: 7px 14px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.1); color: #fff;
+  font-weight: 600; text-decoration: none; white-space: nowrap; backdrop-filter: blur(6px);
+  max-width: 180px; transition: border-color .2s;
+}
+.account-link__label { overflow: hidden; text-overflow: ellipsis; }
+.account-link:hover, .account-link.active { border-color: var(--sun); }
+.header.scrolled .account-link { border-color: var(--line); background: #fff; color: var(--ink); }
+.header.scrolled .account-link:hover, .header.scrolled .account-link.active { border-color: var(--sun); }
+@media (max-width: 1180px) {
+  .account-link { margin-left: auto; }
+  .account-link + .lang { margin-left: 8px; }
+}
+.nav__account { display: none; }
+@media (max-width: 520px) {
+  .account-link { display: none; }
+  .account-link + .lang { margin-left: auto; }
+  .nav__account { display: block; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+}
+
+/* Note at the top of the trip request form */
+.form-account { margin: 0 0 20px; padding: 12px 16px; border-radius: 12px; background: #eef4f9; color: var(--sky-dark); font-size: .93rem; }
+.form-account--in { background: #e7f6ec; color: #1d5a37; }
+.form-account a, .success a { color: inherit; font-weight: 700; }
+
+.page-hero--short .page-hero__content { padding-bottom: 48px; }
+.account-loading, .muted-text { color: var(--muted); text-align: center; }
+
+/* Signed out */
+.account-auth { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 32px; align-items: start; max-width: 980px; margin-inline: auto; }
+@media (max-width: 860px) { .account-auth { grid-template-columns: 1fr; } }
+.account-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 24px; border-radius: 999px; background: var(--bg); }
+.account-tabs button {
+  padding: 11px 16px; border: 0; border-radius: 999px; background: none; font: inherit; font-weight: 600;
+  color: var(--muted); cursor: pointer; transition: background .2s, color .2s;
+}
+.account-tabs button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(15, 27, 45, .1); }
+.account-submit { width: 100%; justify-content: center; margin-top: 4px; }
+.account-msg { margin: 0 0 20px; padding: 12px 16px; border-radius: 12px; background: #e7f6ec; color: #1d5a37; border: 1px solid #b6e2c3; }
+.account-msg--error { background: #fdecec; color: #8f1a20; border-color: #f3c4c6; }
+
+/* Signed in */
+.account-profile { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start; }
+@media (max-width: 860px) { .account-profile { grid-template-columns: 1fr; } }
+.profile-card { text-align: center; display: grid; gap: 10px; justify-items: center; position: sticky; top: calc(var(--header-h) + 16px); }
+@media (max-width: 860px) { .profile-card { position: static; } }
+.profile-card__avatar {
+  width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem; font-weight: 800;
+  background: linear-gradient(135deg, var(--sun-light), var(--sun)); color: var(--ink);
+}
+.profile-card__name { font-size: 1.5rem; margin: 6px 0 0; overflow-wrap: anywhere; }
+.profile-card__email { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.profile-card__since { margin: 0 0 8px; color: var(--muted); font-size: .88rem; }
+.profile-card .btn { width: 100%; justify-content: center; }
+.account-title { font-size: 1.9rem; }
+.my-bookings { display: grid; gap: 16px; }
+.my-bookings__empty { background: #fff; border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow); text-align: center; }
+.my-bookings__empty p { color: var(--muted); margin-top: 0; }
+.my-booking { background: #fff; border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow); border-left: 5px solid var(--sun); }
+.my-booking--contacted { border-left-color: var(--sky); }
+.my-booking--closed { border-left-color: #2e9d5b; }
+.my-booking__head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+.my-booking h3 { font-family: inherit; font-size: 1.15rem; margin: 0; }
+.my-booking__status { padding: 4px 12px; border-radius: 999px; font-size: .82rem; font-weight: 700; background: #fff4d1; color: #7a5800; }
+.my-booking--contacted .my-booking__status { background: #eaf3fa; color: var(--sky-dark); }
+.my-booking--closed .my-booking__status { background: #e7f6ec; color: #1d5a37; }
+.my-booking__trip { margin: 10px 0; }
+.my-booking__message { margin: 12px 0 0; color: var(--muted); font-style: italic; white-space: pre-line; }
+.my-booking__sent { margin: 12px 0 0; color: var(--muted); font-size: .85rem; }
+
+/* Elements with display: grid/flex must still hide with the hidden attribute */
+.account-auth[hidden], .account-profile[hidden], .account-loading[hidden] { display: none; }

@@ -4,6 +4,7 @@
 
 document.addEventListener("DOMContentLoaded", () => {
   initLanguage();
+  initAccountLink();
   initHeader();
   initNav();
   initBackToTop();
@@ -50,6 +51,10 @@ const SCRIPT_STRINGS = {
   "js.mapError": "The map needs an internet connection to load.",
   "card.more": "View details",
   "cta.float": "Plan my trip",
+  "nav.signin": "Sign in",
+  "form.signedIn": "Signed in as {email}. This request will appear in <a href=\"account.html\">your account</a>.",
+  "form.signinHint": "<a href=\"account.html\">Sign in or create an account</a> to follow the status of your requests.",
+  "js.sessionExpired": "Your session has expired. Please <a href=\"account.html\">sign in again</a> and resend the request.",
 };
 
 let currentLang = "en";
@@ -119,6 +124,78 @@ function setLanguage(lang) {
 
   try { localStorage.setItem("lang", lang); } catch (e) { /* storage unavailable */ }
   document.dispatchEvent(new CustomEvent("languagechange"));
+}
+
+/* ---------- Visitor accounts ----------
+   Registration and sign-in go through the server (api/auth/*, see account.js).
+   The session is then kept by the Supabase client (vendor/supabase.js, loaded only on
+   the pages that need it), which renews the access token automatically.
+   It uses its own storage key, so the admin panel's login is kept separate. */
+const AUTH_STORAGE_KEY = "th-user-auth";
+let authClientPromise = null;
+
+// Supabase client for the visitor's session, or null (no server, no database settings)
+function getAuthClient() {
+  authClientPromise ??= (async () => {
+    if (!location.protocol.startsWith("http") || !window.supabase) return null;
+    try {
+      const res = await fetch("api/config");
+      if (!res.ok) return null;
+      const config = await res.json();
+      return window.supabase.createClient(config.url, config.anonKey, { auth: { storageKey: AUTH_STORAGE_KEY } });
+    } catch (e) {
+      return null;
+    }
+  })();
+  return authClientPromise;
+}
+
+// The current session (access token renewed if needed), or null
+async function getSession() {
+  const sb = await getAuthClient();
+  if (!sb) return null;
+  try {
+    const { data } = await sb.auth.getSession();
+    return data.session;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Saved user, read without loading Supabase: enough for the header link on every page
+function storedUser() {
+  try {
+    return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY))?.user || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+const userName = (user) => user?.user_metadata?.name || user?.email || "";
+
+function initAccountLink() {
+  const lang = document.querySelector(".header .lang");
+  if (!lang) return;
+  const link = document.createElement("a");
+  link.className = "account-link";
+  link.href = "account.html";
+  // On phones there is no room in the header: the same link is shown in the menu instead
+  const menuItem = document.createElement("li");
+  menuItem.className = "nav__account";
+  menuItem.innerHTML = `<a href="account.html"></a>`;
+  if (location.pathname.endsWith("/account.html")) link.classList.add("active");
+  const render = () => {
+    const user = storedUser();
+    const label = user ? userName(user).split(" ")[0] : t("nav.signin");
+    link.innerHTML = `<span aria-hidden="true">👤</span> <span class="account-link__label">${escapeHtml(label)}</span>`;
+    link.setAttribute("aria-label", label);
+    menuItem.firstElementChild.textContent = `👤 ${user ? userName(user) : t("nav.signin")}`;
+  };
+  lang.before(link);
+  document.querySelector(".nav ul")?.append(menuItem);
+  render();
+  document.addEventListener("languagechange", render);
+  document.addEventListener("authchange", render);
 }
 
 /* ---------- Header: solid background after scrolling + progress bar ---------- */
@@ -596,6 +673,29 @@ function initTripForm() {
     });
   }
 
+  // Signed-in visitors: fill in their details and say where the request will appear
+  const accountNote = document.createElement("p");
+  accountNote.className = "form-account";
+  form.querySelector(".form-title").after(accountNote);
+  let signedIn = null;
+  const renderNote = () => {
+    accountNote.innerHTML = signedIn ? t("form.signedIn", { email: escapeHtml(signedIn.email) }) : t("form.signinHint");
+    accountNote.classList.toggle("form-account--in", Boolean(signedIn));
+  };
+  const fillUser = () => {
+    if (!signedIn) return;
+    if (!form.elements.name.value) form.elements.name.value = signedIn.user_metadata?.name || "";
+    if (!form.elements.email.value) form.elements.email.value = signedIn.email;
+  };
+  renderNote();
+  document.addEventListener("languagechange", renderNote);
+  getSession().then((session) => {
+    signedIn = session?.user || null;
+    renderNote();
+    fillUser();
+  });
+  form.addEventListener("reset", () => setTimeout(fillUser));
+
   const selectedText = (select) => select.options[select.selectedIndex]?.text.trim() || "";
 
   form.addEventListener("submit", async (e) => {
@@ -619,9 +719,12 @@ function initTripForm() {
     button.disabled = true;
     button.textContent = t("js.sending");
     try {
+      const headers = { "Content-Type": "application/json" };
+      const session = signedIn && (await getSession());
+      if (session) headers.Authorization = `Bearer ${session.access_token}`;
       const res = await fetch("api/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           name: el.name.value,
           email: el.email.value,
@@ -638,6 +741,17 @@ function initTripForm() {
           website: el.website.value,
         }),
       });
+      if (res.status === 401) {
+        // The saved session is no longer valid: forget it so the next attempt works without an account
+        await (await getAuthClient())?.auth.signOut({ scope: "local" });
+        signedIn = null;
+        renderNote();
+        document.dispatchEvent(new CustomEvent("authchange"));
+        status.innerHTML = t("js.sessionExpired");
+        status.classList.add("success--error");
+        status.style.display = "block";
+        return;
+      }
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       showStatus(t("js.success", { name: el.name.value.trim().split(" ")[0] }), false);
       form.reset();
