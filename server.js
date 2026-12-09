@@ -291,13 +291,14 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 /* ----- Which sign-in methods are switched on ----- */
-let telegramBotName = null; // username of the bot behind TELEGRAM_BOT_TOKEN, used by the Telegram login button
+let telegramBot = null; // { name, id } of the bot behind TELEGRAM_BOT_TOKEN, used by the Telegram login button
 
 async function loadTelegramBot() {
   if (!TELEGRAM_BOT_TOKEN) return;
   try {
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe`, { signal: AbortSignal.timeout(8000) });
-    telegramBotName = (await res.json()).result?.username || null;
+    const bot = (await res.json()).result;
+    if (bot?.username) telegramBot = { name: bot.username, id: bot.id };
   } catch (err) {
     console.error("Could not read the Telegram bot name:", err.message);
   }
@@ -319,8 +320,8 @@ app.get("/api/auth/providers", async (req, res) => {
       value: { email: Boolean(on.email), google: Boolean(on.google), facebook: Boolean(on.facebook), phone: Boolean(on.phone) },
     };
   }
-  if (!telegramBotName) await loadTelegramBot();
-  res.json({ ...providerCache.value, telegram: telegramBotName });
+  if (!telegramBot) await loadTelegramBot();
+  res.json({ ...providerCache.value, telegram: telegramBot?.name || null, telegramBotId: telegramBot?.id || null });
 });
 
 /* ----- Phone number: a code by SMS ----- */

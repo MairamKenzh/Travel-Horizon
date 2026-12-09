@@ -376,7 +376,7 @@ module.exports = {
         description: [
           "Tells the account page which buttons to show. `email`, `google`, `facebook` and `phone` come from",
           "**Supabase → Authentication → Sign In / Providers** (checked at most once a minute). `telegram` is the",
-          "username of the bot behind `TELEGRAM_BOT_TOKEN`, or `null` when no bot is configured.",
+          "username of the bot behind `TELEGRAM_BOT_TOKEN` (and `telegramBotId`, its id), or `null` when no bot is configured.",
           "",
           "**Google and Facebook** are not endpoints of this server: the website calls",
           "`supabase.auth.signInWithOAuth({ provider })`, Supabase sends the visitor to Google or Facebook and back",
@@ -389,7 +389,7 @@ module.exports = {
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/Providers" },
-                example: { email: true, google: true, facebook: false, phone: false, telegram: "TravelHorizon_bot" },
+                example: { email: true, google: true, facebook: false, phone: false, telegram: "TravelHorizon_bot", telegramBotId: 8123456789 },
               },
             },
           },
@@ -654,13 +654,14 @@ module.exports = {
 
       Providers: {
         type: "object",
-        required: ["email", "google", "facebook", "phone", "telegram"],
+        required: ["email", "google", "facebook", "phone", "telegram", "telegramBotId"],
         properties: {
           email: { type: "boolean", description: "Email and password." },
           google: { type: "boolean", description: "Google (through Supabase)." },
           facebook: { type: "boolean", description: "Facebook (through Supabase)." },
           phone: { type: "boolean", description: "Code by SMS (needs an SMS provider in Supabase)." },
-          telegram: { type: "string", nullable: true, description: "Bot username for the Telegram login button, or `null`." },
+          telegram: { type: "string", nullable: true, description: "Bot username for the Telegram login, or `null` when no bot is configured." },
+          telegramBotId: { type: "integer", nullable: true, description: "Bot id, passed to `Telegram.Login.auth({ bot_id })` by the login button, or `null`." },
         },
       },
 

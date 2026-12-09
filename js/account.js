@@ -360,21 +360,21 @@ function initAccountPage() {
     }
   };
 
-  function addTelegramButton(botName) {
-    const box = $("#telegram-login");
+  // Our own button in the site's style; Telegram's script opens its official login window
+  function addTelegramButton(botId) {
+    const button = $("#telegram-start");
     const script = document.createElement("script");
     script.async = true;
     script.src = "https://telegram.org/js/telegram-widget.js?22";
-    Object.assign(script.dataset, {
-      telegramLogin: botName,
-      size: "large",
-      radius: "12",
-      onauth: "onTelegramAuth(user)",
-      requestAccess: "write",
-      lang: ["ru", "es", "it", "fr"].includes(currentLang) ? currentLang : "en",
+    script.addEventListener("load", () => (button.hidden = false));
+    document.head.append(script);
+    button.addEventListener("click", () => {
+      message = null;
+      renderMessage();
+      window.Telegram.Login.auth({ bot_id: botId, request_access: "write", lang: currentLang }, (tgUser) => {
+        if (tgUser) window.onTelegramAuth(tgUser); // false when the window was closed
+      });
     });
-    box.append(script);
-    box.hidden = false;
   }
 
   async function loadProviders() {
@@ -384,8 +384,8 @@ function initAccountPage() {
       const on = await res.json();
       document.querySelectorAll("[data-provider]").forEach((b) => (b.hidden = !on[b.dataset.provider]));
       $("#phone-start").hidden = !on.phone;
-      if (on.telegram) addTelegramButton(on.telegram);
-      socialAvailable = Boolean(on.google || on.facebook || on.phone || on.telegram);
+      if (on.telegramBotId) addTelegramButton(on.telegramBotId);
+      socialAvailable = Boolean(on.google || on.facebook || on.phone || on.telegramBotId);
       if (phoneForm.hidden) $("#social").hidden = !socialAvailable;
     } catch (err) {
       /* other sign-in methods just stay hidden */
