@@ -31,7 +31,9 @@ const unauthorized = errorResponse(
 const exampleUser = {
   id: "8b0c5f8e-3c1a-4f7e-9d61-2a4b6c8d0e12",
   email: "anna@example.com",
+  phone: null,
   name: "Anna Müller",
+  provider: "email",
   created_at: "2026-12-07T10:02:44.120+00:00",
 };
 const exampleSession = {
@@ -89,8 +91,10 @@ module.exports = {
       "### Authorization",
       "Most endpoints are public, and the secret keys (Supabase service key, Telegram bot token) stay on the server.",
       "",
-      "Visitors can create an account (`POST /api/auth/register`) and sign in (`POST /api/auth/login`).",
-      "Both return a **session** with an `access_token`. Send it as `Authorization: Bearer <access_token>` to:",
+      "Visitors can create an account (`POST /api/auth/register`) and sign in (`POST /api/auth/login`), or sign in",
+      "with a phone number (`POST /api/auth/phone` + `/verify`), Telegram (`POST /api/auth/telegram`), Google or",
+      "Facebook (through Supabase, see `GET /api/auth/providers`).",
+      "Each returns a **session** with an `access_token`. Send it as `Authorization: Bearer <access_token>` to:",
       "- `GET /api/auth/me` and `GET /api/my/bookings` (required);",
       "- `POST /api/bookings` (optional: the request is then linked to the account).",
       "",
@@ -365,6 +369,140 @@ module.exports = {
     },
 
     /* ---------------------------------------------------------------- */
+    "/api/auth/providers": {
+      get: {
+        tags: ["Accounts"],
+        summary: "List the sign-in methods that are switched on",
+        description: [
+          "Tells the account page which buttons to show. `email`, `google`, `facebook` and `phone` come from",
+          "**Supabase → Authentication → Sign In / Providers** (checked at most once a minute). `telegram` is the",
+          "username of the bot behind `TELEGRAM_BOT_TOKEN`, or `null` when no bot is configured.",
+          "",
+          "**Google and Facebook** are not endpoints of this server: the website calls",
+          "`supabase.auth.signInWithOAuth({ provider })`, Supabase sends the visitor to Google or Facebook and back",
+          "to `/account.html` with the session. Use `GET /api/auth/me` to check the resulting token.",
+        ].join("\n"),
+        operationId: "listProviders",
+        responses: {
+          200: {
+            description: "Sign-in methods.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Providers" },
+                example: { email: true, google: true, facebook: false, phone: false, telegram: "TravelHorizon_bot" },
+              },
+            },
+          },
+          500: serverError,
+          503: notConfigured,
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/auth/phone": {
+      post: {
+        tags: ["Accounts"],
+        summary: "Phone sign-in, step 1: send a code by SMS",
+        description: [
+          "Sends a 6-digit code by SMS through the SMS provider set up in Supabase. An account is created on the",
+          "first sign-in with a number. Then call `POST /api/auth/phone/verify` with the code.",
+          "",
+          "Each SMS costs money, so **every** request counts towards the limit of 10 per 10 minutes per IP address.",
+          "Spaces, dashes and brackets in the number are ignored.",
+        ].join("\n"),
+        operationId: "sendPhoneCode",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/PhoneRequest" }, example: { phone: "+996 700 123 456" } } },
+        },
+        responses: {
+          200: { description: "The code was sent.", content: { "application/json": { schema: { $ref: "#/components/schemas/Ok" }, example: { ok: true } } } },
+          400: errorResponse("The number is not in international format (`+` and 8–15 digits).", "Please check the form."),
+          429: errorResponse("Too many requests from this IP address, or Supabase's own SMS limit was reached.", "Too many requests."),
+          500: serverError,
+          503: errorResponse("Phone sign-in is switched off in Supabase or the SMS could not be sent.", "Sign-in by phone is not available right now."),
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/auth/phone/verify": {
+      post: {
+        tags: ["Accounts"],
+        summary: "Phone sign-in, step 2: check the code",
+        description: "Checks the code from the SMS and returns a session. Wrong codes count towards the limit of 10 per 10 minutes per IP address.",
+        operationId: "verifyPhoneCode",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/PhoneVerifyRequest" }, example: { phone: "+996700123456", code: "123456" } } },
+        },
+        responses: {
+          200: {
+            description: "Signed in.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/LoginResult" },
+                example: { user: { ...exampleUser, email: null, phone: "+996700123456", name: "", provider: "phone" }, session: exampleSession },
+              },
+            },
+          },
+          400: errorResponse("The number or the code (6 digits) is not valid.", "Please check the form."),
+          401: errorResponse("The code is wrong or has expired.", "The code is wrong or has expired."),
+          429: errorResponse("Too many wrong codes from this IP address.", "Too many requests."),
+          500: serverError,
+          503: notConfigured,
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
+    "/api/auth/telegram": {
+      post: {
+        tags: ["Accounts"],
+        summary: "Sign in with Telegram",
+        description: [
+          "Receives the data from the [Telegram Login Widget](https://core.telegram.org/widgets/login) exactly as",
+          "the widget gives it, and returns a session.",
+          "",
+          "1. Checks `hash`: HMAC-SHA-256 of the other fields with the SHA-256 of the bot token as the key.",
+          "   It must match and `auth_date` must be less than a day old → otherwise **401**.",
+          "2. The first time, creates an account for this Telegram id (name and photo from Telegram).",
+          "   Later sign-ins update the name and photo.",
+          "",
+          "The widget only works on the domain set for the bot with **@BotFather → /setdomain**, so this endpoint",
+          "cannot be tried with made-up data here: the signature would not match.",
+        ].join("\n"),
+        operationId: "telegramLogin",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/TelegramLoginRequest" },
+              example: { id: 123456789, first_name: "Aibek", username: "aibek_kg", photo_url: "https://t.me/i/userpic/320/aibek.jpg", auth_date: 1796700000, hash: "0f3c…64 hex characters" },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Signed in.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/LoginResult" },
+                example: { user: { ...exampleUser, email: null, name: "Aibek", provider: "telegram" }, session: exampleSession },
+              },
+            },
+          },
+          401: errorResponse("The signature is wrong or the login is older than a day.", "Telegram sign-in could not be verified."),
+          409: errorResponse("An account with this Telegram id exists but was not created by Telegram sign-in.", "This Telegram account cannot be used to sign in."),
+          429: errorResponse("Too many failed attempts from this IP address.", "Too many requests."),
+          500: serverError,
+          503: errorResponse("The server has no Supabase settings or no `TELEGRAM_BOT_TOKEN`.", "Telegram sign-in is not configured."),
+        },
+      },
+    },
+
+    /* ---------------------------------------------------------------- */
     "/api/auth/me": {
       get: {
         tags: ["Accounts"],
@@ -514,14 +652,58 @@ module.exports = {
         },
       },
 
+      Providers: {
+        type: "object",
+        required: ["email", "google", "facebook", "phone", "telegram"],
+        properties: {
+          email: { type: "boolean", description: "Email and password." },
+          google: { type: "boolean", description: "Google (through Supabase)." },
+          facebook: { type: "boolean", description: "Facebook (through Supabase)." },
+          phone: { type: "boolean", description: "Code by SMS (needs an SMS provider in Supabase)." },
+          telegram: { type: "string", nullable: true, description: "Bot username for the Telegram login button, or `null`." },
+        },
+      },
+
+      PhoneRequest: {
+        type: "object",
+        required: ["phone"],
+        properties: { phone: { type: "string", description: "International format: `+`, country code and number.", example: "+996 700 123 456" } },
+      },
+
+      PhoneVerifyRequest: {
+        type: "object",
+        required: ["phone", "code"],
+        properties: {
+          phone: { type: "string", description: "The same number as in step 1.", example: "+996700123456" },
+          code: { type: "string", pattern: "^\\d{6}$", description: "The 6-digit code from the SMS.", example: "123456" },
+        },
+      },
+
+      TelegramLoginRequest: {
+        type: "object",
+        description: "The object the Telegram Login Widget passes to its `data-onauth` callback, unchanged.",
+        required: ["id", "auth_date", "hash"],
+        properties: {
+          id: { type: "integer", description: "Telegram user id.", example: 123456789 },
+          first_name: { type: "string", example: "Aibek" },
+          last_name: { type: "string", example: "" },
+          username: { type: "string", example: "aibek_kg" },
+          photo_url: { type: "string", format: "uri" },
+          auth_date: { type: "integer", description: "Unix time of the login.", example: 1796700000 },
+          hash: { type: "string", pattern: "^[a-f0-9]{64}$", description: "Telegram's signature of the other fields." },
+        },
+      },
+
       User: {
         type: "object",
         description: "A visitor account.",
-        required: ["id", "email", "name", "created_at"],
+        required: ["id", "email", "phone", "name", "provider", "created_at"],
         properties: {
           id: { type: "string", format: "uuid", description: "Account id in Supabase Auth.", example: exampleUser.id },
-          email: { type: "string", format: "email", example: exampleUser.email },
-          name: { type: "string", description: "Name given at registration.", example: exampleUser.name },
+          email: { type: "string", format: "email", nullable: true, description: "`null` for accounts made with a phone number or Telegram.", example: exampleUser.email },
+          phone: { type: "string", nullable: true, description: "Phone number of accounts made by SMS, else `null`.", example: null },
+          name: { type: "string", description: "Name given at registration or taken from Google, Facebook or Telegram. May be empty for phone accounts.", example: exampleUser.name },
+          provider: { type: "string", enum: ["email", "google", "facebook", "phone", "telegram"], description: "How the account was created.", example: "email" },
           created_at: { type: "string", format: "date-time", description: "When the account was created.", example: exampleUser.created_at },
         },
       },

@@ -541,3 +541,19 @@ Object.assign(window.I18N.fr, {
   "form.signinHint": "<a href=\"account.html\">Connectez-vous ou créez un compte</a> pour suivre le statut de vos demandes.",
   "js.sessionExpired": "Votre session a expiré. <a href=\"account.html\">Reconnectez-vous</a> et renvoyez la demande."
 });
+
+// Other ways to sign in: Google, Facebook, phone, Telegram
+Object.assign(window.I18N.fr, {
+  "acc.or": "ou continuez avec",
+  "acc.phoneBtn": "Numéro de téléphone",
+  "acc.phone": "Numéro de téléphone",
+  "acc.code": "Code reçu par SMS",
+  "acc.sendCode": "Recevoir le code",
+  "acc.back": "← Autres façons de se connecter",
+  "acc.err.phone": "Saisissez le numéro avec l'indicatif du pays, par ex. +996 700 123 456.",
+  "acc.err.codeFormat": "Saisissez le code à 6 chiffres.",
+  "acc.codeSent": "Nous avons envoyé un code à 6 chiffres au {phone}. Saisissez-le ci-dessous.",
+  "acc.err.code": "Le code est incorrect ou a expiré. Vérifiez-le ou demandez-en un nouveau.",
+  "acc.err.smsOff": "La connexion par téléphone n'est pas disponible pour le moment. Utilisez un autre moyen.",
+  "acc.err.telegram": "La connexion avec Telegram a échoué. Réessayez ou utilisez un autre moyen."
+});

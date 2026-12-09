@@ -541,3 +541,19 @@ Object.assign(window.I18N.es, {
   "form.signinHint": "<a href=\"account.html\">Inicia sesión o crea una cuenta</a> para seguir el estado de tus solicitudes.",
   "js.sessionExpired": "Tu sesión ha caducado. <a href=\"account.html\">Vuelve a iniciar sesión</a> y envía la solicitud de nuevo."
 });
+
+// Other ways to sign in: Google, Facebook, phone, Telegram
+Object.assign(window.I18N.es, {
+  "acc.or": "o continúa con",
+  "acc.phoneBtn": "Número de teléfono",
+  "acc.phone": "Número de teléfono",
+  "acc.code": "Código del SMS",
+  "acc.sendCode": "Recibir código",
+  "acc.back": "← Otras formas de entrar",
+  "acc.err.phone": "Introduce el número con el prefijo del país, p. ej. +996 700 123 456.",
+  "acc.err.codeFormat": "Introduce el código de 6 dígitos.",
+  "acc.codeSent": "Hemos enviado un código de 6 dígitos a {phone}. Introdúcelo abajo.",
+  "acc.err.code": "El código es incorrecto o ha caducado. Revísalo o pide uno nuevo.",
+  "acc.err.smsOff": "El acceso por teléfono no está disponible ahora. Usa otra forma.",
+  "acc.err.telegram": "No se pudo entrar con Telegram. Inténtalo de nuevo o usa otra forma."
+});

@@ -541,3 +541,19 @@ Object.assign(window.I18N.ru, {
   "form.signinHint": "<a href=\"account.html\">Войдите или зарегистрируйтесь</a>, чтобы следить за статусом заявок.",
   "js.sessionExpired": "Сеанс истёк. <a href=\"account.html\">Войдите снова</a> и отправьте заявку ещё раз."
 });
+
+// Other ways to sign in: Google, Facebook, phone, Telegram
+Object.assign(window.I18N.ru, {
+  "acc.or": "или войдите через",
+  "acc.phoneBtn": "Номер телефона",
+  "acc.phone": "Номер телефона",
+  "acc.code": "Код из SMS",
+  "acc.sendCode": "Получить код",
+  "acc.back": "← Другие способы входа",
+  "acc.err.phone": "Введите номер с кодом страны, например +996 700 123 456.",
+  "acc.err.codeFormat": "Введите 6-значный код.",
+  "acc.codeSent": "Мы отправили 6-значный код на {phone}. Введите его ниже.",
+  "acc.err.code": "Код неверный или устарел. Проверьте его или запросите новый.",
+  "acc.err.smsOff": "Вход по номеру телефона сейчас недоступен. Выберите другой способ.",
+  "acc.err.telegram": "Не удалось войти через Telegram. Попробуйте ещё раз или выберите другой способ."
+});

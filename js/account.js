@@ -1,7 +1,8 @@
 /* ==========================================================================
    Travel Horizon — visitor account page (account.html)
    Registration and sign-in go through the server (POST api/auth/register,
-   POST api/auth/login). The returned session is handed to the Supabase client
+   POST api/auth/login, api/auth/phone, api/auth/telegram); Google and Facebook
+   go through Supabase directly. The returned session is handed to the Supabase client
    (getAuthClient in main.js), which stores it and renews the access token.
    The visitor's own requests come from GET api/my/bookings.
    Uses t(), escapeHtml(), currentLang, getAuthClient() and getSession() from main.js.
@@ -28,6 +29,10 @@ Object.assign(SCRIPT_STRINGS, {
   "acc.err.generic": "Something went wrong. Please try again in a few minutes.",
   "acc.unavailable": "Accounts are not available right now. Please try again later.",
   "acc.checkEmail": "Almost done! We sent a confirmation link to {email}. Open it, then sign in here.",
+  "acc.codeSent": "We sent a 6-digit code to {phone}. Enter it below.",
+  "acc.err.code": "The code is wrong or has expired. Check it or ask for a new one.",
+  "acc.err.smsOff": "Sign-in by phone is not available right now. Please use another way.",
+  "acc.err.telegram": "Telegram sign-in failed. Please try again or use another way.",
 });
 
 document.addEventListener("DOMContentLoaded", initAccountPage);
@@ -36,6 +41,7 @@ function initAccountPage() {
   const $ = (sel) => document.querySelector(sel);
   const loginForm = $("#login-form");
   const registerForm = $("#register-form");
+  const phoneForm = $("#phone-form");
   const msg = $("#auth-msg");
   let sb = null;
   let user = null;     // signed-in user (Supabase user object)
@@ -65,22 +71,34 @@ function initAccountPage() {
     $("#profile-view").hidden = name !== "profile";
   }
 
+  let socialAvailable = false; // at least one of Google, Facebook, phone, Telegram is switched on
+  let providersLoaded = false;
+
+  // name: "login", "register" or "phone"
   function selectTab(name) {
-    const login = name === "login";
-    $("#tab-login").setAttribute("aria-selected", login);
-    $("#tab-register").setAttribute("aria-selected", !login);
-    loginForm.hidden = !login;
-    registerForm.hidden = login;
+    $("#tab-login").setAttribute("aria-selected", name === "login");
+    $("#tab-register").setAttribute("aria-selected", name === "register");
+    loginForm.hidden = name !== "login";
+    registerForm.hidden = name !== "register";
+    phoneForm.hidden = name !== "phone";
+    $("#social").hidden = !socialAvailable || name === "phone";
   }
   $("#tab-login").addEventListener("click", () => { selectTab("login"); message = null; renderMessage(); });
   $("#tab-register").addEventListener("click", () => { selectTab("register"); message = null; renderMessage(); });
 
   function renderProfile() {
     if (!user) return;
-    const name = user.user_metadata?.name || user.email;
-    $("#profile-avatar").textContent = name.trim().charAt(0).toUpperCase();
+    const name = userName(user);
+    const avatar = $("#profile-avatar");
+    const photo = user.user_metadata?.avatar_url || user.user_metadata?.picture;
+    if (photo && /^https:\/\//.test(photo)) {
+      avatar.innerHTML = `<img src="${escapeHtml(photo)}" alt="" referrerpolicy="no-referrer">`;
+      avatar.querySelector("img").addEventListener("error", () => (avatar.textContent = name.trim().charAt(0).toUpperCase()));
+    } else {
+      avatar.textContent = name.trim().charAt(0).toUpperCase();
+    }
     $("#profile-name").textContent = name;
-    $("#profile-email").textContent = user.email;
+    $("#profile-email").textContent = userContact(user);
     $("#profile-since").textContent = t("acc.memberSince", { date: formatDate(user.created_at) });
     renderBookings();
   }
@@ -188,7 +206,7 @@ function initAccountPage() {
   }
 
   async function busy(form, task) {
-    const button = form.querySelector('[type="submit"]');
+    const button = [...form.querySelectorAll('[type="submit"]')].find((b) => !b.hidden);
     const label = button.innerHTML;
     button.disabled = true;
     button.textContent = t("js.sending");
@@ -263,6 +281,117 @@ function initAccountPage() {
     });
   });
 
+  /* ----- Phone number: send a code by SMS, then check it ----- */
+  let phoneNumber = null; // set once the code was sent
+  const PHONE_RE = /^\+[1-9]\d{7,14}$/;
+  const cleanPhone = (v) => v.replace(/[\s()-]/g, "");
+
+  function phoneStep(codeSent) {
+    $("#phone-step").hidden = codeSent;
+    $("#code-step").hidden = !codeSent;
+    $("#phone-send").hidden = codeSent;
+    $("#phone-verify").hidden = !codeSent;
+    (codeSent ? phoneForm.elements.code : phoneForm.elements.phone).focus();
+  }
+
+  $("#phone-start").addEventListener("click", () => {
+    message = null;
+    renderMessage();
+    phoneNumber = null;
+    phoneForm.reset();
+    selectTab("phone");
+    phoneStep(false);
+  });
+  $("#phone-back").addEventListener("click", () => {
+    message = null;
+    renderMessage();
+    selectTab("login");
+  });
+
+  phoneForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!phoneNumber) {
+      if (!check(phoneForm, { phone: (v) => PHONE_RE.test(cleanPhone(v)) })) return;
+      const phone = cleanPhone(phoneForm.elements.phone.value);
+      busy(phoneForm, async () => {
+        const { status } = await post("api/auth/phone", { phone });
+        if (status !== 200) return showMessage(status === 503 ? "acc.err.smsOff" : errorKey(status));
+        phoneNumber = phone;
+        showMessage("acc.codeSent", { phone }, false);
+        phoneStep(true);
+      });
+    } else {
+      if (!check(phoneForm, { code: (v) => /^\d{6}$/.test(v.trim()) })) return;
+      busy(phoneForm, async () => {
+        const { status, body } = await post("api/auth/phone/verify", { phone: phoneNumber, code: phoneForm.elements.code.value.trim() });
+        if (status === 401) return showMessage("acc.err.code");
+        if (status !== 200) return showMessage(errorKey(status));
+        phoneForm.reset();
+        phoneNumber = null;
+        selectTab("login");
+        await startSession(body.session);
+      });
+    }
+  });
+
+  /* ----- Google and Facebook: Supabase sends the visitor to the provider and back here ----- */
+  document.querySelectorAll("[data-provider]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: button.dataset.provider,
+        options: { redirectTo: `${location.origin}${location.pathname}` },
+      });
+      if (error) {
+        button.disabled = false;
+        showMessage("acc.err.generic");
+      }
+    });
+  });
+
+  /* ----- Telegram: the official login button; the server checks Telegram's signature ----- */
+  window.onTelegramAuth = async (tgUser) => {
+    try {
+      const { status, body } = await post("api/auth/telegram", tgUser);
+      if (status !== 200) return showMessage(status === 429 ? "acc.err.tooMany" : "acc.err.telegram");
+      await startSession(body.session);
+    } catch (err) {
+      showMessage("acc.err.telegram");
+    }
+  };
+
+  function addTelegramButton(botName) {
+    const box = $("#telegram-login");
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = "https://telegram.org/js/telegram-widget.js?22";
+    Object.assign(script.dataset, {
+      telegramLogin: botName,
+      size: "large",
+      radius: "12",
+      onauth: "onTelegramAuth(user)",
+      requestAccess: "write",
+      lang: ["ru", "es", "it", "fr"].includes(currentLang) ? currentLang : "en",
+    });
+    box.append(script);
+    box.hidden = false;
+  }
+
+  async function loadProviders() {
+    try {
+      const res = await fetch("api/auth/providers");
+      if (!res.ok) return;
+      const on = await res.json();
+      document.querySelectorAll("[data-provider]").forEach((b) => (b.hidden = !on[b.dataset.provider]));
+      $("#phone-start").hidden = !on.phone;
+      if (on.telegram) addTelegramButton(on.telegram);
+      socialAvailable = Boolean(on.google || on.facebook || on.phone || on.telegram);
+      if (phoneForm.hidden) $("#social").hidden = !socialAvailable;
+    } catch (err) {
+      /* other sign-in methods just stay hidden */
+    }
+  }
+
   document.addEventListener("languagechange", () => {
     renderMessage();
     renderProfile();
@@ -277,10 +406,13 @@ function initAccountPage() {
       [loginForm, registerForm].forEach((f) => (f.querySelector('[type="submit"]').disabled = true));
       return;
     }
-    // Also picks up the session from an email confirmation link (account.html#access_token=…)
+    // Also picks up the session after an email confirmation link or Google/Facebook (account.html#access_token=…)
     const session = await getSession();
     if (session) signedIn(session.user);
-    else signedOut();
+    else {
+      signedOut();
+      loadProviders();
+    }
     if (location.hash.includes("error_description")) {
       showMessage("acc.err.generic");
       history.replaceState(null, "", location.pathname);
@@ -288,5 +420,10 @@ function initAccountPage() {
     sb.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT" && user) signedOut();
     });
+    // Signing out later shows the sign-in forms: make sure the other methods are there too
+    document.addEventListener("authchange", () => {
+      if (!user && !providersLoaded) { providersLoaded = true; loadProviders(); }
+    });
+    providersLoaded = !session;
   })();
 }

@@ -13,6 +13,7 @@ const { createClient } = require("@supabase/supabase-js");
 const openapi = require("./docs/openapi");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } = process.env;
 const PORT = process.env.PORT || 3000;
@@ -49,10 +50,16 @@ function rateLimiter(max, windowMs) {
 }
 
 /* ---------- Visitor accounts (Supabase Auth) ---------- */
+// Telegram accounts get a made-up address on this domain (Supabase needs one); it is never shown or emailed
+const TELEGRAM_EMAIL_DOMAIN = "telegram.travel-horizon.onrender.com";
+const isTelegramUser = (u) => Boolean(u.app_metadata?.telegram_id);
+
 const publicUser = (u) => ({
   id: u.id,
-  email: u.email,
-  name: u.user_metadata?.name || "",
+  email: isTelegramUser(u) ? null : u.email || null,
+  phone: u.phone ? `+${u.phone.replace(/^\+/, "")}` : null,
+  name: u.user_metadata?.name || u.user_metadata?.full_name || "",
+  provider: isTelegramUser(u) ? "telegram" : u.app_metadata?.provider || "email",
   created_at: u.created_at,
 });
 const publicSession = (s) => s && {
@@ -230,6 +237,10 @@ function authError(res, error) {
     return res.status(403).json({ error: "Please confirm your email first: open the link we sent you." });
   }
   if (error.code === "weak_password") return res.status(400).json({ error: "The password is too weak." });
+  if (error.code === "otp_expired") return res.status(401).json({ error: "The code is wrong or has expired." });
+  if (["phone_provider_disabled", "sms_send_failed", "provider_disabled"].includes(error.code)) {
+    return res.status(503).json({ error: "Sign-in by phone is not available right now." });
+  }
   if (error.status === 429 || /rate limit/i.test(error.code || "")) {
     return res.status(429).json({ error: "Too many requests." });
   }
@@ -243,7 +254,8 @@ app.post("/api/auth/register", async (req, res) => {
   const name = clean(req.body?.name, 100);
   const email = clean(req.body?.email, 150).toLowerCase();
   const password = String(req.body?.password ?? "");
-  if (name.length < 2 || !EMAIL_RE.test(email) || password.length < 8 || password.length > 72) {
+  if (name.length < 2 || !EMAIL_RE.test(email) || password.length < 8 || password.length > 72
+    || email.endsWith(`@${TELEGRAM_EMAIL_DOMAIN}`)) {
     return res.status(400).json({ error: "Please check the form." });
   }
   authLimit.hit(req.ip);
@@ -276,6 +288,123 @@ app.post("/api/auth/login", async (req, res) => {
     return authError(res, error);
   }
   res.json({ user: publicUser(data.user), session: publicSession(data.session) });
+});
+
+/* ----- Which sign-in methods are switched on ----- */
+let telegramBotName = null; // username of the bot behind TELEGRAM_BOT_TOKEN, used by the Telegram login button
+
+async function loadTelegramBot() {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe`, { signal: AbortSignal.timeout(8000) });
+    telegramBotName = (await res.json()).result?.username || null;
+  } catch (err) {
+    console.error("Could not read the Telegram bot name:", err.message);
+  }
+}
+
+let providerCache = { until: 0, value: null };
+
+app.get("/api/auth/providers", async (req, res) => {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
+  if (providerCache.until < Date.now()) {
+    // Google, Facebook and SMS are switched on in the Supabase dashboard; ask it once a minute
+    const settings = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_ANON_KEY },
+      signal: AbortSignal.timeout(8000),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Supabase settings: ${r.status}`))));
+    const on = settings.external || {};
+    providerCache = {
+      until: Date.now() + 60 * 1000,
+      value: { email: Boolean(on.email), google: Boolean(on.google), facebook: Boolean(on.facebook), phone: Boolean(on.phone) },
+    };
+  }
+  if (!telegramBotName) await loadTelegramBot();
+  res.json({ ...providerCache.value, telegram: telegramBotName });
+});
+
+/* ----- Phone number: a code by SMS ----- */
+const normalizePhone = (v) => {
+  const phone = String(v ?? "").replace(/[\s()-]/g, "");
+  return /^\+[1-9]\d{7,14}$/.test(phone) ? phone : null;
+};
+
+app.post("/api/auth/phone", async (req, res) => {
+  if (!supabase || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
+  if (authLimit.blocked(req.ip)) return res.status(429).json({ error: "Too many requests." });
+  const phone = normalizePhone(req.body?.phone);
+  if (!phone) return res.status(400).json({ error: "Please check the form." });
+  authLimit.hit(req.ip); // every SMS costs money: count them all
+  const { error } = await authClient().auth.signInWithOtp({ phone });
+  if (error) return authError(res, error);
+  res.json({ ok: true });
+});
+
+app.post("/api/auth/phone/verify", async (req, res) => {
+  if (!supabase || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
+  if (authLimit.blocked(req.ip)) return res.status(429).json({ error: "Too many requests." });
+  const phone = normalizePhone(req.body?.phone);
+  const code = String(req.body?.code ?? "").trim();
+  if (!phone || !/^\d{6}$/.test(code)) return res.status(400).json({ error: "Please check the form." });
+  const { data, error } = await authClient().auth.verifyOtp({ phone, token: code, type: "sms" });
+  if (error) {
+    authLimit.hit(req.ip);
+    return authError(res, error);
+  }
+  res.json({ user: publicUser(data.user), session: publicSession(data.session) });
+});
+
+/* ----- Telegram Login Widget ----- */
+// https://core.telegram.org/widgets/login#checking-authorization
+const TELEGRAM_FIELDS = ["id", "first_name", "last_name", "username", "photo_url", "auth_date"];
+
+function checkTelegramLogin(body) {
+  if (!TELEGRAM_BOT_TOKEN || typeof body?.hash !== "string" || !/^[a-f0-9]{64}$/.test(body.hash)) return null;
+  const fields = TELEGRAM_FIELDS.filter((k) => body[k] !== undefined && body[k] !== null && body[k] !== "");
+  const dataCheck = fields.sort().map((k) => `${k}=${body[k]}`).join("\n");
+  const secret = crypto.createHash("sha256").update(TELEGRAM_BOT_TOKEN).digest();
+  const expected = crypto.createHmac("sha256", secret).update(dataCheck).digest();
+  if (!crypto.timingSafeEqual(expected, Buffer.from(body.hash, "hex"))) return null;
+  const age = Date.now() / 1000 - Number(body.auth_date);
+  if (!(age >= -300 && age < 24 * 60 * 60)) return null; // a login is valid for one day
+  return Object.fromEntries(fields.map((k) => [k, String(body[k])]));
+}
+
+app.post("/api/auth/telegram", async (req, res) => {
+  if (!supabase || !SUPABASE_ANON_KEY) return res.status(503).json(NOT_CONFIGURED);
+  if (!TELEGRAM_BOT_TOKEN) return res.status(503).json({ error: "Telegram sign-in is not configured." });
+  if (authLimit.blocked(req.ip)) return res.status(429).json({ error: "Too many requests." });
+  const tg = checkTelegramLogin(req.body);
+  if (!tg || !/^\d{1,20}$/.test(tg.id)) {
+    authLimit.hit(req.ip);
+    return res.status(401).json({ error: "Telegram sign-in could not be verified." });
+  }
+
+  const email = `telegram-${tg.id}@${TELEGRAM_EMAIL_DOMAIN}`;
+  const metadata = {
+    name: clean([tg.first_name, tg.last_name].filter(Boolean).join(" ") || tg.username || "", 100),
+    provider: "telegram",
+    telegram_id: tg.id,
+    telegram_username: tg.username || "",
+    avatar_url: tg.photo_url || "",
+  };
+  // First sign-in creates the account; after that the name and photo are kept up to date.
+  // app_metadata can only be set with the secret key, so it proves the account was made here for this Telegram id.
+  const { error: createError } = await supabase.auth.admin.createUser({
+    email, email_confirm: true, user_metadata: metadata, app_metadata: { telegram_id: tg.id },
+  });
+  if (createError && createError.code !== "email_exists") throw createError;
+  // A one-time sign-in link, used right away on the server instead of being emailed
+  const { data: link, error: linkError } = await supabase.auth.admin.generateLink({ type: "magiclink", email });
+  if (linkError) throw linkError;
+  if (String(link.user.app_metadata?.telegram_id) !== tg.id) {
+    console.error(`Telegram sign-in refused: ${email} exists but was not created by Telegram sign-in.`);
+    return res.status(409).json({ error: "This Telegram account cannot be used to sign in." });
+  }
+  if (createError) await supabase.auth.admin.updateUserById(link.user.id, { user_metadata: metadata });
+  const { data, error } = await authClient().auth.verifyOtp({ token_hash: link.properties.hashed_token, type: "magiclink" });
+  if (error) throw error;
+  res.json({ user: publicUser({ ...data.user, user_metadata: { ...data.user.user_metadata, ...metadata } }), session: publicSession(data.session) });
 });
 
 app.get("/api/auth/me", async (req, res) => {
@@ -312,6 +441,7 @@ app.listen(PORT, (err) => {
   }
   if (!supabase || !SUPABASE_ANON_KEY) console.warn("Supabase is not configured: set the variables from .env.example.");
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) console.warn("Telegram is not configured: booking requests will only be saved.");
+  loadTelegramBot();
   console.log(`Travel Horizon is running → http://localhost:${PORT}`);
   console.log(`Admin panel              → http://localhost:${PORT}/admin.html`);
 });

@@ -68,6 +68,24 @@ Signing in is optional: guests can still send requests. The header shows **Sign 
 name on every page. Accounts live in Supabase Auth; a visitor account has no admin rights unless it is
 added to the `admins` table.
 
+### Other ways to sign in
+
+The account page shows a button for each method that is switched on (`GET /api/auth/providers`).
+Accounts made these ways see their requests in the same account page.
+
+| Method | How to switch it on |
+|---|---|
+| **Telegram** | Works with the booking bot (`TELEGRAM_BOT_TOKEN`). In [@BotFather](https://t.me/BotFather): `/setdomain` → choose the bot → `travel-horizon.onrender.com`. The button only works on that domain, not on localhost. |
+| **Google** | [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → Create credentials → OAuth client ID → Web application. Authorized redirect URI: `https://<project>.supabase.co/auth/v1/callback`. Paste the Client ID and secret in Supabase → Authentication → Sign In / Providers → Google. |
+| **Facebook** | [Meta for Developers](https://developers.facebook.com/apps) → Create app → Facebook Login. Valid OAuth redirect URI: `https://<project>.supabase.co/auth/v1/callback`. Paste the App ID and secret in Supabase → Providers → Facebook. Until the app is published (Live), only its admins and testers can sign in. |
+| **Phone (SMS)** | Supabase → Providers → Phone, with an SMS provider (Twilio, Vonage, MessageBird or Textlocal). SMS are paid. |
+
+For Google and Facebook, also add `https://travel-horizon.onrender.com/**` to Supabase → Authentication →
+URL Configuration → Redirect URLs.
+
+Telegram accounts are created by the server (Supabase has no Telegram sign-in) with a made-up address
+`telegram-<id>@telegram.travel-horizon.onrender.com`, which is never shown or emailed.
+
 ## Admin panel
 
 - **Places:** add, edit or delete destinations, with texts in 6 languages, a photo, categories and a map location.
@@ -95,6 +113,9 @@ To add or remove an admin, use Supabase: **Authentication → Users** and the `a
 | POST | `/api/bookings` | Send a booking request (validated, saved, then sent to Telegram) |
 | POST | `/api/auth/register` | Create a visitor account |
 | POST | `/api/auth/login` | Sign in, returns a session (access token) |
+| GET | `/api/auth/providers` | Which sign-in methods are switched on |
+| POST | `/api/auth/phone`, `/api/auth/phone/verify` | Sign in with a code by SMS |
+| POST | `/api/auth/telegram` | Sign in with the Telegram Login Widget |
 | GET | `/api/auth/me` | The signed-in visitor (needs `Authorization: Bearer <token>`) |
 | GET | `/api/my/bookings` | The visitor's own requests (needs the token) |
 | GET | `/api/config` | Public Supabase settings for the admin panel and the visitor's session |

@@ -171,7 +171,15 @@ function storedUser() {
   }
 }
 
-const userName = (user) => user?.user_metadata?.name || user?.email || "";
+// Accounts can come from email, Google, Facebook, a phone number or Telegram
+const isTelegramUser = (user) => Boolean(user?.app_metadata?.telegram_id);
+const userPhone = (user) => (user?.phone ? `+${user.phone.replace(/^\+/, "")}` : "");
+// A real email address (Telegram accounts only have a made-up one)
+const userEmail = (user) => (user && !isTelegramUser(user) ? user.email || "" : "");
+// How the visitor signed in, for "Signed in as …": email, phone or @telegram_name
+const userContact = (user) => userEmail(user) || userPhone(user)
+  || (user?.user_metadata?.telegram_username ? `@${user.user_metadata.telegram_username}` : "Telegram");
+const userName = (user) => user?.user_metadata?.name || user?.user_metadata?.full_name || userContact(user);
 
 function initAccountLink() {
   const lang = document.querySelector(".header .lang");
@@ -679,13 +687,17 @@ function initTripForm() {
   form.querySelector(".form-title").after(accountNote);
   let signedIn = null;
   const renderNote = () => {
-    accountNote.innerHTML = signedIn ? t("form.signedIn", { email: escapeHtml(signedIn.email) }) : t("form.signinHint");
+    accountNote.innerHTML = signedIn ? t("form.signedIn", { email: escapeHtml(userContact(signedIn)) }) : t("form.signinHint");
     accountNote.classList.toggle("form-account--in", Boolean(signedIn));
   };
   const fillUser = () => {
     if (!signedIn) return;
-    if (!form.elements.name.value) form.elements.name.value = signedIn.user_metadata?.name || "";
-    if (!form.elements.email.value) form.elements.email.value = signedIn.email;
+    const meta = signedIn.user_metadata || {};
+    if (!form.elements.name.value) form.elements.name.value = meta.name || meta.full_name || "";
+    if (!form.elements.email.value) form.elements.email.value = userEmail(signedIn);
+    if (!form.elements.phone.value) {
+      form.elements.phone.value = userPhone(signedIn) || (meta.telegram_username ? `@${meta.telegram_username}` : "");
+    }
   };
   renderNote();
   document.addEventListener("languagechange", renderNote);

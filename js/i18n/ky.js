@@ -541,3 +541,19 @@ Object.assign(window.I18N.ky, {
   "form.signinHint": "Арыздарыңыздын абалын көрүү үчүн <a href=\"account.html\">кириңиз же катталыңыз</a>.",
   "js.sessionExpired": "Сеанс бүттү. <a href=\"account.html\">Кайра кириңиз</a> жана арызды дагы бир жолу жөнөтүңүз."
 });
+
+// Other ways to sign in: Google, Facebook, phone, Telegram
+Object.assign(window.I18N.ky, {
+  "acc.or": "же бул аркылуу кириңиз",
+  "acc.phoneBtn": "Телефон номери",
+  "acc.phone": "Телефон номери",
+  "acc.code": "SMS'теги код",
+  "acc.sendCode": "Код алуу",
+  "acc.back": "← Кирүүнүн башка жолдору",
+  "acc.err.phone": "Номерди өлкө коду менен жазыңыз, мисалы +996 700 123 456.",
+  "acc.err.codeFormat": "6 орундуу кодду жазыңыз.",
+  "acc.codeSent": "{phone} номерине 6 орундуу код жөнөттүк. Аны төмөнгө жазыңыз.",
+  "acc.err.code": "Код туура эмес же мөөнөтү бүткөн. Текшериңиз же жаңысын сураңыз.",
+  "acc.err.smsOff": "Телефон аркылуу кирүү азыр жеткиликсиз. Башка жолду тандаңыз.",
+  "acc.err.telegram": "Telegram аркылуу кирүү мүмкүн болбоду. Кайра аракет кылыңыз же башка жолду тандаңыз."
+});
